@@ -245,14 +245,13 @@
   </div>
 </template>
 
+<script setup>
 // 「分区未拆」的户数是整个小区的，加 * 并悬停说明，避免被当成该分区自己的数
 function hhCell(p) {
   if (!p.hh) return '—'
   return p.hh.toLocaleString() + (p.hhScope === '整小区合计·分区未拆' ? '*' : '')
 }
 const HH_TIP = '所在小区合计（本备案仅是其中一个分区/楼栋，查不到分区独立户数）'
-
-<script setup>
 import { ref, computed, watch } from 'vue'
 import ProjectListView from './ProjectListView.vue'
 import { openDetail } from '../utils/detailStore'
