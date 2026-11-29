@@ -4,12 +4,12 @@
     <div class="fold-hd">
       <div class="fold-title">
         <h2>ICT作业-北京折叠</h2>
-        <p>把 10,330 个住宅小区折回所属街道，用高度立起这座城市。颜色只分指标，高低才是数据。拖动下方时间轴，看城市长出来。</p>
+        <p>将 10330 个住宅小区折回所属街道，用高度立起这座城市。颜色只分指标，高低才是数据。拖动下方时间轴，看城市长出来。</p>
       </div>
       <div class="fold-ctrl">
         <label class="fold-pitch" title="俯角：越小越接近平视（柱高最明显），越大越接近俯视（最像地图）。朝向始终正北，不会转动">
           <span>俯角</span>
-          <input type="range" :min="PITCH_MIN" :max="PITCH_MAX" step="0.01" :value="pitch" @input="setPitch" />
+          <input type="range" :min="FOLD_PITCH_MIN" :max="FOLD_PITCH_MAX" step="0.5" :value="pitch" @input="setPitch" />
           <b>{{ pitchDeg }}°</b>
         </label>
         <button class="fold-btn" :class="{ on: advOpen }" @click="advOpen = !advOpen">
@@ -155,7 +155,8 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { METRICS, buildMetric, aggregateStreets, heightOf, toHeightScale, rampColor } from '../utils/foldAgg.js'
 import { DISTRICTS, buildCityGeo, matchPolysToData, project } from '../utils/foldGeo.js'
-import { FoldScene, makeView, panBy, basisOf, projectToNdc, DEFAULT_ZOOM, DEFAULT_PITCH, PITCH_MIN, PITCH_MAX, HEIGHT_M_PER_UNIT } from '../utils/foldScene.js'
+import { FoldScene, makeView, panBy, basisOf, projectToNdc, DEFAULT_ZOOM, HEIGHT_M_PER_UNIT } from '../utils/foldScene.js'
+import { foldState, FOLD_DEFAULTS, FOLD_YEAR_MIN, FOLD_YEAR_MAX, FOLD_PITCH_MIN, FOLD_PITCH_MAX } from '../utils/foldQuery.js'
 import bjGeo from '../data/beijing.json'
 
 const props = defineProps({
@@ -166,24 +167,39 @@ const props = defineProps({
 const CORE6 = new Set(['东城区', '西城区', '朝阳区', '海淀区', '丰台区', '石景山区'])
 
 /** 时间轴跨度：北京有几百年的老院子，太早的年份单独一列没有意义，统一并进 1949 */
-const YEAR_MIN = 1949
-const YEAR_MAX = 2026
+const YEAR_MIN = FOLD_YEAR_MIN
+const YEAR_MAX = FOLD_YEAR_MAX
 const SPEEDS = [1, 5, 10]
 const yearBucket = (y) => (y < YEAR_MIN ? YEAR_MIN : y > YEAR_MAX ? YEAR_MAX : y)
+const deg2rad = (d) => (d * Math.PI) / 180
 
 const ready = ref(false)
 const error = ref('')
 const advOpen = ref(false)
-const mode = ref('weighted')
-const scope = ref('all')
-const timeMode = ref('cumulative')
 const speed = ref(5)
 const playing = ref(false)
 const streetTotal = ref(331)
 const stats = ref({})
 const hover = ref(null)
-const pitch = ref(DEFAULT_PITCH)
-const pitchDeg = computed(() => Math.round((pitch.value * 180) / Math.PI))
+
+/* 配置项全部代理到共享状态 foldState：App.vue 的 URL 生成器读它，这里写它 */
+const mode = computed({
+  get: () => (foldState.weight === 'avg' ? 'simple' : 'weighted'),
+  set: (v) => { foldState.weight = v === 'simple' ? 'avg' : 'hh' },
+})
+const scope = computed({
+  get: () => foldState.scope,
+  set: (v) => { foldState.scope = v },
+})
+const timeMode = computed({
+  get: () => (foldState.time === 'single' ? 'single' : 'cumulative'),
+  set: (v) => { foldState.time = v === 'single' ? 'single' : 'cum' },
+})
+const pitch = computed({
+  get: () => foldState.pitch,
+  set: (v) => { foldState.pitch = Math.round(Number(v) * 2) / 2 },
+})
+const pitchDeg = computed(() => Math.round(foldState.pitch))
 const timeCanvas = ref(null)
 
 const canvases = []
@@ -208,7 +224,14 @@ let districtsShapes = []
 // ── 时间轴状态 ──
 const minYear = YEAR_MIN
 const maxYear = YEAR_MAX
-const year = ref(YEAR_MAX)
+const year = computed({
+  get: () => foldState.year,
+  set: (v) => {
+    const lo = YEAR_MIN
+    const hi = YEAR_MAX
+    foldState.year = Math.min(hi, Math.max(lo, Math.round(v)))
+  },
+})
 
 const yearCounts = computed(() => {
   const c = new Map()
@@ -388,19 +411,13 @@ function drawOverlays() {
 function resetView() {
   if (!view) return
   fitView(polys)
-  pitch.value = DEFAULT_PITCH
-  view.pitch = DEFAULT_PITCH
+  pitch.value = FOLD_DEFAULTS.pitch
   schedule()
 }
 
-/** 俯角：只改仰角，不改朝向（yaw 恒为 -90°，正北朝上） */
+/** 俯角：只改仰角，不改朝向（yaw 恒为 -90°，正北朝上）。写入共享状态后由 watcher 落到相机上 */
 function setPitch(e) {
-  const v = Number(e.target.value)
-  pitch.value = v
-  if (view) {
-    view.pitch = v
-    schedule()
-  }
+  pitch.value = Number(e.target.value)
 }
 
 // ── 取景 ──
@@ -443,9 +460,7 @@ function rebuild() {
 }
 
 function setScope(s) {
-  if (scope.value === s) return
   scope.value = s
-  if (ready.value) rebuild()
 }
 
 // ── 播放 ──
@@ -638,7 +653,9 @@ onMounted(async () => {
     slotCount = i
 
     view = makeView(built.bbox)
-    polys = allPolys
+    view.pitch = deg2rad(foldState.pitch)
+    // 首屏也要尊重 URL 里的 scope（分享链接可能直接是仅城六区）
+    polys = scope.value === 'core6' ? allPolys.filter((p) => CORE6.has(p.district)) : allPolys
     streetTotal.value = new Set(polys.map((p) => p.gkey)).size
     fitView(polys)
 
@@ -664,10 +681,9 @@ onMounted(async () => {
       colorByGkey[m.key] = colors
     }
 
-    // 支持 /fold#1985 直达某一年
-    year.value = maxYear
+    // 兼容旧的 /fold#1985 写法；带 query 时以 query 为准
     const h = parseInt(String(location.hash || '').replace('#', ''), 10)
-    if (Number.isFinite(h)) year.value = Math.min(maxYear, Math.max(minYear, h))
+    if (Number.isFinite(h) && foldState.year === FOLD_DEFAULTS.year) year.value = h
 
     await nextTick()
     METRICS.forEach((m, idx) => {
@@ -711,6 +727,16 @@ watch(mode, applyHeights)
 watch(timeMode, () => {
   applyHeights()
   drawTimeline()
+})
+// 这两个也可能被 URL 直接改（分享链接），所以统一用 watcher 落到画面上
+watch(scope, () => {
+  if (ready.value) rebuild()
+})
+watch(pitch, (v) => {
+  if (view) {
+    view.pitch = deg2rad(v)
+    schedule()
+  }
 })
 watch(() => props.projects, () => {
   if (ready.value) applyHeights()

@@ -64,7 +64,7 @@
         <span class="view-hint">
           <template v-if="view === 'map'">按城区下钻到街道，点击街道查看该街道小区</template>
           <template v-else-if="view === 'list'">按街道汇总排序、筛选、展开明细，可导出 CSV 用于线下核对</template>
-          <template v-else-if="view === 'fold'">把小区折回街道、用高度立起城市：通过真实的户数 / 房价 / 建成年代 / 物业费数据，拖动时间轴，观看北京成长历程</template>
+          <template v-else-if="view === 'fold'">将小区折回街道、用高度立起城市：通过真实的户数 / 房价 / 建成年代 / 物业费数据，看北京成长历程</template>
           <template v-else>全部数据以 CSV / JSON 双份开放下载，可直接用于研究</template>
         </span>
         <div class="view-actions">
@@ -371,6 +371,7 @@ import ProjectModal from './components/ProjectModal.vue'
 import DataPage from './components/DataPage.vue'
 import FoldView from './components/FoldView.vue'
 import { readUrl, buildQuery, DEFAULT_PAGE_SIZE } from './utils/urlState'
+import { foldState, parseFoldQuery, buildFoldQuery } from './utils/foldQuery.js'
 
 const REPO_URL = 'https://github.com/YaoZeyuan/beijing-xiaoqu-ditu'
 const isProd = import.meta.env.PROD
@@ -821,9 +822,11 @@ function onOpenMap({ district, street }) {
 
 // ── 状态 → URL：router 是唯一出口，只 replace，不新增历史记录（否则后退键会被塞满） ──
 const urlTarget = computed(() => {
+  // 北京折叠页有自己的一套参数（年份 / 俯角 / 加权 / 范围 / 时间轴模式），
+  // 和地图的筛选参数互不相干，所以单独拼，链接更短也更好读
+  if (view.value === 'fold') return '/fold' + buildFoldQuery(foldState)
   const path = view.value === 'list' ? '/list'
     : view.value === 'data' ? '/data'
-    : view.value === 'fold' ? '/fold'
     : '/'
   return path + buildQuery({
     metric: metric.value,
@@ -881,6 +884,8 @@ function applyUrlState(dict, search, viewOverride) {
   listState.psortDir = s.psortDir
   pager.page = s.page
   pager.size = s.size
+  // 折叠页的配置只在折叠页解析，免得从别的页面进来时把它改掉
+  if (view.value === 'fold') Object.assign(foldState, parseFoldQuery(search))
 }
 
 // ── URL → 状态：浏览器前进 / 后退、手改地址栏、老链接重定向都走这里 ──
