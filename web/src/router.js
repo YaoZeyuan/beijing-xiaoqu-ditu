@@ -25,6 +25,8 @@ export const router = createRouter({
     { path: '/', name: 'map', component: Blank },
     { path: '/list', name: 'list', component: Blank },
     { path: '/data', name: 'data', component: Blank },
+    // 任务1「北京折叠」的验证页：只做三维展示，不进主导航
+    { path: '/fold', name: 'fold', component: Blank },
     // 其余路径一律回首页，避免直接访问 /xxx 白屏
     { path: '/:pathMatch(.*)*', name: 'fallback', component: Blank },
   ],
@@ -57,7 +59,7 @@ router.beforeEach((to) => {
     return { path: '/list', query: to.query, hash: '', replace: true }
   }
 
-  if (to.path !== '/' && to.path !== '/list' && to.path !== '/data') {
+  if (to.path !== '/' && to.path !== '/list' && to.path !== '/data' && to.path !== '/fold') {
     return { path: '/', query: to.query, hash: '', replace: true }
   }
   return true
