@@ -121,7 +121,7 @@ figcaption {
   margin-bottom: 26px;
 }
 .reading { color: var(--rust); font-weight: 600; }
-.plot-body { height: clamp(230px, 25vw, 360px); margin: 0 9px 33px 34px; position: relative; }
+.plot-body { height: var(--chart-height, clamp(230px, 25vw, 360px)); margin: 0 9px 33px 34px; position: relative; }
 canvas { position: absolute; width: 100%; height: 100%; inset: 0; }
 .grid-line { position: absolute; width: 100%; height: 1px; background: var(--rule); }
 .grid-line:first-child { background: var(--pine); }

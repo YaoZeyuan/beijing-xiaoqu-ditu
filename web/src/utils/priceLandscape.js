@@ -14,7 +14,8 @@ function stroke(ctx, x1, y1, x2, y2) {
   ctx.stroke()
 }
 
-function drawSky(ctx, width, height, small) {
+export function drawSky(ctx, width, height) {
+  const small = width <= 680
   const cx = width * (small ? .855 : .86)
   const cy = height * (small ? .34 : .30)
   const radius = Math.min(width * .092, height * .152)
@@ -140,7 +141,6 @@ function pin(ctx, ridge, peak, width, height, small) {
 
 export function drawLandscape(ctx, width, height, pair) {
   const small = width <= 680
-  drawSky(ctx, width, height, small)
   const low = mountain(pair.b, 'low', small)
   const high = mountain(pair.a, 'high', small)
   const leftPeak = drawRidge(ctx, width, height, low, small)

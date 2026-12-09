@@ -1,5 +1,5 @@
 <template>
-  <main id="one-price" class="artwork">
+  <main class="artwork" @wheel="handleWheel" @pointerdown="stopMotion">
     <header class="masthead">
       <div class="wrap masthead-row">
         <a href="#one-price" class="wordmark" aria-label="同价之城，回到开头">
@@ -9,6 +9,11 @@
           <a href="#fees">物业费分布</a>
           <a href="#compare">小区对照</a>
           <a href="#atlas">年代地图</a>
+          <div class="page-controls" role="group" aria-label="作品翻页">
+            <button :disabled="index === 0" aria-label="上一屏" title="上一屏（←）" @click="turn(-1)">←</button>
+            <span aria-live="polite">{{ index + 1 }} / {{ total }}</span>
+            <button :disabled="index + 1 === total" aria-label="下一屏" title="下一屏（→）" @click="turn(1)">→</button>
+          </div>
           <button v-if="canExpand" class="expand" type="button" @click="toggleFullscreen"
             :aria-label="fullscreen ? '退出全屏' : '全屏观看'" :title="fullscreen ? '退出全屏' : '全屏观看'">
             <i aria-hidden="true" :class="{ inward: fullscreen }"></i>
@@ -23,8 +28,8 @@
       <button v-if="failed" type="button" class="outline" @click="load">重新加载</button>
     </div>
 
-    <template v-else>
-      <section class="cover" aria-labelledby="work-title">
+    <div v-else ref="pages" class="pages" @scroll="syncPage">
+      <section id="one-price" class="cover" aria-labelledby="work-title">
         <div class="panorama">
           <div class="wrap introduction">
             <p class="eyebrow">北京住宅价格图谱</p>
@@ -60,13 +65,7 @@
               <p class="eyebrow">同价小区对照</p>
               <h2 id="compare-heading">同一笔物业费，两种房价。</h2>
             </div>
-            <label class="fee-select">选择物业费
-              <select v-model.number="groupIndex" @change="pairIndex = 0">
-                <option v-for="(item, index) in data.groups" :key="item.fee" :value="index">
-                  {{ item.fee.toFixed(2) }} 元/㎡·月
-                </option>
-              </select>
-            </label>
+            <OnePriceFeeSlider v-model="groupIndex" :groups="data.groups" />
           </div>
           <div class="band">
             <div class="band-intro" aria-live="polite">
@@ -105,15 +104,17 @@
               <button @click="switchPair(1)" aria-label="下一组小区">→</button>
             </div>
           </div>
-          <details class="method">
-            <summary>这 {{ number(summary.pairCount) }} 组对照是怎么挑的？</summary>
+          <button class="method-link" @click="method.showModal()">这 {{ number(summary.pairCount) }} 组对照是怎么挑的？</button>
+          <dialog ref="method" class="method" aria-labelledby="method-heading">
+            <h3 id="method-heading">同价小区的配对方式</h3>
             <p>物业费精确到分。至少有 {{ summary.groupMinSize }} 个小区的同价档共 {{ summary.groupCount }} 档。每档取房价最高和最低的各 {{ summary.extremesPerSide }} 个小区，两两配对，展示这一档的两端。</p>
             <p>横条给出全档的第 10、50、90 百分位房价，中间一条是中位数。同价不同命指数（IDI）取 P90 ÷ P10，用来衡量整档的房价差距。</p>
-          </details>
+            <button class="outline" @click="method.close()">关闭</button>
+          </dialog>
         </div>
       </section>
 
-      <section class="wrap spread" aria-labelledby="dots-heading">
+      <section id="scatter" class="wrap spread" aria-labelledby="dots-heading">
         <div class="prose">
           <p class="eyebrow">物业费与历史房价</p>
           <h2 id="dots-heading">一条竖线，<br />穿过多少种生活？</h2>
@@ -133,13 +134,8 @@
               <button :aria-pressed="mode === 'year'" @click="mode = 'year'">按建成年代</button>
               <button :aria-pressed="mode === 'price'" @click="mode = 'price'">按房价</button>
             </div>
-            <div class="range-header">
-              <label for="built-through">{{ yearLabel }}</label>
-              <span>{{ number(visibleCount) }} 个小区</span>
-            </div>
-            <input id="built-through" v-model.number="cutoff" type="range" min="1980" :max="allYears"
-              aria-label="显示截至哪一年建成的小区" :aria-valuetext="yearLabel" />
-            <div class="scale-ends"><span>1980</span><span>2000</span><span>全部</span></div>
+            <OnePriceTimeline v-model="cutoff" :all-years="allYears" :count="visibleCount"
+              :active="currentPage === 'atlas'" />
           </div>
           <figure class="atlas-figure">
             <div class="map-canvas">
@@ -155,28 +151,33 @@
         </div>
       </section>
 
-      <section class="wrap question" aria-labelledby="last-question">
+      <section id="question" class="wrap question" aria-labelledby="last-question">
         <p class="eyebrow">每月每平方米，都是 {{ fee }} 元</p>
         <h2 id="last-question">你会住在哪一边？</h2>
         <p class="choices"><span>{{ pair.a.name }}</span><i aria-hidden="true"></i><span>{{ pair.b.name }}</span></p>
         <a class="outline" href="#compare">回看两座小区 ↑</a>
       </section>
-      <footer class="colophon">
+      <footer id="end" class="colophon">
         <div class="wrap">
           <p>同价之城，<br />不同生活。</p>
           <a href="#one-price">回到开头 ↑</a>
         </div>
       </footer>
-    </template>
+    </div>
   </main>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import PriceLandscape from './PriceLandscape.vue'
 import OnePricePlot from './OnePricePlot.vue'
 import OnePriceMap from './OnePriceMap.vue'
+import OnePriceFeeSlider from './OnePriceFeeSlider.vue'
+import OnePriceTimeline from './OnePriceTimeline.vue'
+import { useOnePricePages } from '../utils/useOnePricePages'
 
+const { pages, index, total, currentPage, syncPage, turn, handleWheel, stopMotion } = useOnePricePages()
+const method = ref(null)
 const data = shallowRef(null)
 const failed = ref(false)
 const groupIndex = ref(0)
@@ -185,7 +186,6 @@ const mode = ref('year')
 const allYears = 2021
 const cutoff = ref(allYears)
 const year = computed(() => cutoff.value === allYears ? null : cutoff.value)
-const yearLabel = computed(() => year.value === null ? '全部年代' : `截至 ${year.value} 年`)
 const visibleCount = computed(() => data.value.points.filter(([, , built, lng, lat]) =>
   lng && lat && (year.value === null || (built && built <= year.value))).length)
 const summary = computed(() => data.value.summary)
@@ -201,6 +201,8 @@ const originalTitle = document.title
 const canExpand = ref(document.fullscreenEnabled)
 const fullscreen = ref(false)
 const request = new AbortController()
+
+watch(groupIndex, () => { pairIndex.value = 0 })
 
 function switchPair(direction) {
   const count = group.value.pairs.length
@@ -237,6 +239,7 @@ async function load() {
   await nextTick()
   const target = document.getElementById(window.location.hash.slice(1))
   target?.scrollIntoView({ behavior: 'instant' })
+  syncPage()
 }
 
 onMounted(() => {
