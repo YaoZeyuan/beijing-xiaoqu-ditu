@@ -163,7 +163,7 @@
       </section>
       <footer class="colophon">
         <div class="wrap">
-          <p>同价之城，<br />不同命之价。</p>
+          <p>同价之城，<br />不同生活。</p>
           <a href="#one-price">回到开头 ↑</a>
         </div>
       </footer>
