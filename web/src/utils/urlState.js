@@ -11,7 +11,7 @@
  *    street   = 街道（地图里选中高亮，列表里只留该街道并展开明细）
  */
 
-const METRIC_KEYS = ['count', 'rate', 'feeAvg']
+const METRIC_KEYS = ['count', 'rate', 'feeAvg', 'hh', 'price']
 const BAND_KEYS = ['all', 'low', 'mid', 'high']
 const REGIME_KEYS = ['业委会', '物管会', '未成立', '未知']
 // 列表视图的层级：按街道汇总 / 按小区铺开
@@ -108,6 +108,10 @@ export function readUrl(dict = {}, search) {
   const districts = splitList(q.get('district'))
     .map((d) => normalizeDistrict(d, allDistricts))
     .filter(Boolean)
+  // 旧链接的 district 可能同时包含多个区，此时只能做筛选，不能下钻。
+  const mapDistricts = q.has('filterDistrict')
+    ? splitList(q.get('filterDistrict')).map(d => normalizeDistrict(d, allDistricts)).filter(Boolean)
+    : districts.length > 1 ? [...districts] : []
   const street = normalizeStreet((q.get('street') || '').trim(), allStreets)
 
   const regimes = splitList(q.get('regime')).filter((r) => REGIME_KEYS.includes(r))
@@ -125,6 +129,7 @@ export function readUrl(dict = {}, search) {
     view,
     metric,
     districts,
+    mapDistricts,
     street,
     regimes,
     feeMin: fee.min,
@@ -150,6 +155,7 @@ export function buildQuery(s) {
   const q = new URLSearchParams()
   if (s.metric && s.metric !== 'count') q.set('metric', s.metric)
   if (s.districts?.length) q.set('district', s.districts.join(','))
+  if (s.mapDistricts?.length) q.set('filterDistrict', s.mapDistricts.join(','))
   if (s.street) q.set('street', s.street)
   if (s.regimes?.length) q.set('regime', s.regimes.join(','))
   const fee = formatFeeRange(s.feeMin, s.feeMax)
@@ -173,8 +179,9 @@ export function buildQuery(s) {
 export const PARAM_DOC = [
   { key: 'path', desc: '视图由路径决定：/ 地图，/list 列表（旧的 ?view=list 仍可用）', example: '/list' },
   { key: 'district', desc: '城区，可用简称，多选逗号分隔', example: '东城区' },
+  { key: 'filterDistrict', desc: '地图上参与统计的城区，多选逗号分隔，可与下钻城区同时使用', example: '东城,西城' },
   { key: 'street', desc: '街道，可省略“街道/地区/镇”', example: '东华门街道' },
-  { key: 'metric', desc: '地图着色指标：count / rate / feeAvg', example: 'rate' },
+  { key: 'metric', desc: '地图着色指标有 count / rate / feeAvg / hh / price', example: 'rate' },
   { key: 'regime', desc: '治理状态，多选逗号分隔', example: '未成立' },
   { key: 'fee', desc: '物业费区间（元/㎡·月），区间或单边', example: '1-3' },
   { key: 'kw', desc: '关键词，匹配小区名/街道/物业公司', example: '东华门' },

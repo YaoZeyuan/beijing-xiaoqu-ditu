@@ -1,21 +1,23 @@
 <template>
   <section class="panel pv">
     <div class="pv-head">
-      <div class="pv-title">
+      <h2 class="pv-title">
         小区明细
         <span class="sub">{{ rows.length.toLocaleString() }} 个小区</span>
-      </div>
+      </h2>
       <div class="pv-tools">
-        <div class="tabs pv-tabs">
+        <div class="tabs pv-tabs" role="group" aria-label="小区明细排序">
           <button
             v-for="s in SORTS"
             :key="s.key"
             :class="{ active: sortKey === s.key }"
+            :aria-pressed="sortKey === s.key"
+            :aria-label="sortKey === s.key ? `${s.label}，${sortDir === 'asc' ? '升序' : '降序'}` : undefined"
             @click="setSort(s.key)"
-          >{{ s.label }}<span v-if="sortKey === s.key" class="sm">{{ sortDir === 'asc' ? '↑' : '↓' }}</span></button>
+          >{{ s.label }}<span v-if="sortKey === s.key" class="sm" aria-hidden="true">{{ sortDir === 'asc' ? '↑' : '↓' }}</span></button>
         </div>
-        <button class="pv-copy" :class="{ done: copied }" @click="copyAll">
-          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8">
+        <button class="pv-copy" :class="{ done: copied }" title="复制全部筛选结果" @click="copyAll">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path v-if="!copied" d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1" stroke-linecap="round"/>
             <path v-if="!copied" d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1" stroke-linecap="round"/>
             <path v-else d="M4 12.5l5 5L20 6.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -25,7 +27,7 @@
       </div>
     </div>
 
-    <div class="pv-wrap">
+    <div class="pv-wrap" tabindex="0" role="region" aria-label="小区明细表">
       <table class="pv-tbl">
         <colgroup>
           <col style="width:62px" />
@@ -42,26 +44,28 @@
         </colgroup>
         <thead>
           <tr>
-            <th>城区</th>
-            <th>街道</th>
-            <th>小区名称</th>
-            <th>治理状态</th>
-            <th class="r">物业费</th>
-            <th class="r">户数</th>
-            <th class="r">挂牌价</th>
-            <th>计费方式</th>
-            <th class="r">建成</th>
-            <th>物业服务企业</th>
-            <th class="r">官方</th>
+            <th scope="col">城区</th>
+            <th scope="col">街道</th>
+            <th scope="col">小区名称</th>
+            <th scope="col">治理状态</th>
+            <th scope="col" class="r">物业费</th>
+            <th scope="col" class="r">户数</th>
+            <th scope="col" class="r">挂牌价</th>
+            <th scope="col">计费方式</th>
+            <th scope="col" class="r">建成</th>
+            <th scope="col">物业服务企业</th>
+            <th scope="col" class="r">官方</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="p in pageRows" :key="p.id || p.name + p.street">
             <td class="c-dist">{{ shortName(p.district) }}</td>
             <td class="c-street" :title="p.street">{{ p.street }}</td>
-            <td class="c-name" :title="`${p.name} — 点击查看详情与物业费构成`" @click="openDetail(p)">{{ p.name }}</td>
+            <td class="c-name" @click="openDetail(p)">
+              <button class="project-name" :title="`${p.name} — 点击查看详情与物业费构成`" @click.stop="openDetail(p)">{{ p.name }}</button>
+            </td>
             <td>
-              <span class="regime-tag" :style="regimeStyle(p.regime)">{{ p.regime }}</span>
+              <span class="regime-tag" :style="{ '--tag-color': regimeColor(p.regime) }">{{ p.regime }}</span>
             </td>
             <td class="r"><FeeCell :project="p" /></td>
             <td class="r num" :title="p.hhScope === '整小区合计·分区未拆' ? HH_TIP : ''">
@@ -74,16 +78,15 @@
             <td class="r"><GovLink :id="p.id" :name="p.name" /></td>
           </tr>
           <tr v-if="!pageRows.length">
-            <td colspan="11" class="no-data">没有符合条件的小区</td>
+            <td colspan="11" class="no-data"><span>没有符合条件的小区</span></td>
           </tr>
         </tbody>
       </table>
     </div>
 
     <div class="pv-foot">
-      <span class="pg-info">
+      <span class="pg-info" aria-live="polite">
         第 {{ page }} / {{ totalPages }} 页 · 共 {{ rows.length.toLocaleString() }} 条
-        <span class="pg-hint">复制按钮导出的是全部筛选结果，不受分页限制</span>
       </span>
       <div class="pg-right">
         <label class="pg-size" title="每页条数，会写进链接便于保存">
@@ -93,11 +96,11 @@
           </select>
           条
         </label>
-        <div class="pg-btns">
-          <button :disabled="page <= 1" title="第一页" @click="goPage(1)">«</button>
-          <button :disabled="page <= 1" title="上一页" @click="goPage(page - 1)">‹</button>
-          <button :disabled="page >= totalPages" title="下一页" @click="goPage(page + 1)">›</button>
-          <button :disabled="page >= totalPages" title="最后一页" @click="goPage(totalPages)">»</button>
+        <div class="pg-btns" role="group" aria-label="小区明细分页">
+          <button :disabled="page <= 1" aria-label="第一页" title="第一页" @click="goPage(1)">«</button>
+          <button :disabled="page <= 1" aria-label="上一页" title="上一页" @click="goPage(page - 1)">‹</button>
+          <button :disabled="page >= totalPages" aria-label="下一页" title="下一页" @click="goPage(page + 1)">›</button>
+          <button :disabled="page >= totalPages" aria-label="最后一页" title="最后一页" @click="goPage(totalPages)">»</button>
         </div>
       </div>
     </div>
@@ -203,14 +206,13 @@ function shortName(d) {
   return (d || '').replace(/区$/, '').replace('北京经济技术开发', '经开')
 }
 
-const REGIME_STYLE = {
-  业委会: { color: '#22c55e', background: 'rgba(34,197,94,.12)', borderColor: 'rgba(34,197,94,.3)' },
-  物管会: { color: '#f59e0b', background: 'rgba(245,158,11,.12)', borderColor: 'rgba(245,158,11,.3)' },
-  未成立: { color: '#ef4444', background: 'rgba(239,68,68,.1)', borderColor: 'rgba(239,68,68,.28)' },
-  未知: { color: '#8b98b2', background: 'rgba(139,152,178,.1)', borderColor: 'rgba(139,152,178,.25)' },
+const REGIME_COLOR = {
+  业委会: 'var(--green)',
+  物管会: 'var(--orange)',
+  未成立: 'var(--red)',
 }
-function regimeStyle(r) {
-  return REGIME_STYLE[r] || REGIME_STYLE['未知']
+function regimeColor(r) {
+  return REGIME_COLOR[r] || 'var(--text-faint)'
 }
 
 async function copyAll() {
@@ -248,123 +250,147 @@ async function copyAll() {
 </script>
 
 <style scoped>
-.pv { display: flex; flex-direction: column; overflow: hidden; }
-
-.pv-head {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; padding: 11px 14px 9px; flex-wrap: wrap;
-  border-bottom: 1px solid var(--border-soft);
+.pv { display: flex; min-width: 0; flex-direction: column; overflow: hidden; }
+.pv-head, .pv-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 12px 16px;
 }
-.pv-title { font-size: 13px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
-.pv-title .sub { font-size: 11px; font-weight: 400; color: var(--text-faint); }
-.pv-tools { display: flex; align-items: center; gap: 9px; }
-.pv-tabs { background: var(--panel-2); padding: 2px; }
-.pv-tabs button { padding: 4px 9px; font-size: 11.5px; display: inline-flex; align-items: center; gap: 2px; }
-.sm { font-size: 9px; opacity: 0.8; }
-
+.pv-head { border-bottom: 1px solid var(--border-soft); }
+.pv-title { display: flex; align-items: baseline; gap: 9px; color: var(--text); font-size: 16px; font-weight: 670; }
+.pv-title .sub { color: var(--text-faint); font-size: 12px; font-weight: 450; }
+.pv-tools, .pv-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.pv-tools { gap: 8px; }
+.pv-tabs button { min-height: 33px; padding: 4px 9px; }
+.sm { margin-left: 3px; font-size: 11px; }
 .pv-copy {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 11.5px; font-family: inherit;
-  padding: 5px 10px;
-  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 35px;
+  padding: 4px 10px;
+  color: var(--accent);
+  background: var(--panel);
   border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text-dim);
-  cursor: pointer;
-  transition: all 0.14s;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
   white-space: nowrap;
+  cursor: pointer;
 }
-.pv-copy:hover { border-color: var(--accent); color: #cfe3ff; }
-.pv-copy.done { border-color: rgba(34, 197, 94, 0.45); color: var(--green); }
+.pv-copy:hover { background: var(--panel-3); border-color: var(--accent); }
+.pv-copy.done { border-color: var(--green); color: var(--green); }
 
-.pv-wrap { max-height: calc(100vh - 400px); min-height: 340px; overflow: auto; }
-.pv-tbl { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+.pv-wrap { min-width: 0; max-height: min(62vh, 640px); overflow: auto; }
+.pv-tbl {
+  width: 100%;
+  min-width: 1060px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
 .pv-tbl thead th {
-  position: sticky; top: 0; z-index: 1;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 8px;
+  color: var(--text-dim);
   background: var(--panel-2);
-  color: var(--text-faint);
-  font-weight: 500; font-size: 11px;
-  text-align: left;
-  padding: 8px 9px;
   border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
   white-space: nowrap;
 }
 .pv-tbl thead th.r, .pv-tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
 .pv-tbl td {
-  padding: 5px 9px;
-  border-bottom: 1px solid #161f31;
-  color: var(--text-dim);
-  white-space: nowrap;
+  padding: 5px 8px;
   overflow: hidden;
+  color: var(--text-dim);
+  border-bottom: 1px solid var(--border-soft);
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.pv-tbl tbody tr:hover td { background: rgba(76, 154, 255, 0.05); }
-.c-dist { color: var(--text-faint); }
-.c-street { color: var(--text-dim); }
-.c-name { color: var(--text); cursor: pointer; }
-.c-name:hover { color: #9cc6ff; text-decoration: underline; text-decoration-color: rgba(76,154,255,.45); text-underline-offset: 2px; }
-.c-mode { color: var(--text-faint); font-size: 11.5px; }
-.c-company { color: var(--text-dim); }
-.na { color: #3d4a60; }
-.suspect { color: #f87171; }
-
-.regime-tag {
-  display: inline-block;
-  font-size: 10px;
-  padding: 0 6px;
-  border-radius: 4px;
-  border: 1px solid transparent;
-  line-height: 1.65;
-}
-
-.no-data { text-align: center; color: var(--text-faint); padding: 42px 0; }
+.pv-tbl tbody tr:hover td { background: var(--panel-2); }
+.pv-tbl tbody tr:last-child td { border-bottom: 0; }
+.pv-tbl .c-dist, .pv-tbl .c-mode { color: var(--text-faint); }
+.pv-tbl .c-name { cursor: pointer; }
+.pv-tbl .no-data { padding: 34px 12px; color: var(--text-faint); text-align: center; }
 
 .pv-foot {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 14px 10px;
-  border-top: 1px solid var(--border-soft);
-  font-size: 11.5px; color: var(--text-faint);
-  flex-wrap: wrap; gap: 8px;
-}
-.pg-hint { color: #34405a; margin-left: 8px; }
-.pg-info { font-variant-numeric: tabular-nums; }
-.pg-btns { display: flex; gap: 4px; }
-.pg-right { display: flex; align-items: center; gap: 12px; }
-.pg-size {
-  display: inline-flex; align-items: center; gap: 5px;
-  color: var(--text-faint); font-size: 11.5px;
-}
-.pg-size select {
-  appearance: none;
-  padding: 3px 18px 3px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background:
-    linear-gradient(45deg, transparent 50%, var(--text-faint) 50%) right 8px center / 4px 4px no-repeat,
-    linear-gradient(135deg, var(--text-faint) 50%, transparent 50%) right 4px center / 4px 4px no-repeat,
-    var(--panel-2);
   color: var(--text-dim);
-  font-size: 11.5px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 12px;
+}
+
+.pg-info { font-variant-numeric: tabular-nums; }
+.pg-right, .pg-size, .pg-btns { display: flex; align-items: center; }
+.pg-right { flex-wrap: wrap; gap: 8px 12px; }
+.pg-size, .pg-btns { gap: 5px; }
+.pg-size select, .pg-btns button {
+  min-height: 34px;
+  color: var(--text-dim);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font: inherit;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  outline: none;
 }
-.pg-size select:hover { border-color: var(--accent); color: var(--text); }
-.pg-btns button {
-  width: 26px; height: 24px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: 12px;
-  line-height: 1;
-  transition: all 0.14s;
+.pg-size select { padding: 3px 6px 3px 8px; }
+.pg-btns button { width: 34px; font-size: 17px; line-height: 1; }
+.pg-size select:hover, .pg-btns button:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--panel-3);
+  border-color: var(--accent);
 }
-.pg-btns button:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
-.pg-btns button:disabled { opacity: 0.32; cursor: default; }
+.pg-btns button:disabled { opacity: 0.42; cursor: default; }
 
-@media (max-width: 1100px) {
-  .pv-wrap { max-height: none; }
+.project-name {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  overflow: hidden;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 630;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.project-name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.regime-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  color: var(--tag-color);
+  background: var(--panel-2);
+  background: color-mix(in srgb, var(--tag-color) 8%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--tag-color) 22%, var(--panel));
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+:is(button, select, .pv-wrap):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (max-width: 640px) {
+  .pv-head, .pv-foot { padding: 10px; }
+  .pv-tools { width: 100%; }
+  .pv-tabs button, .pv-copy { min-height: 38px; }
+  .pv-tbl .no-data { text-align: left; }
+  .no-data span { position: sticky; left: 12px; display: inline-block; }
+  .pg-size select, .pg-btns button { min-height: 40px; }
+  .pg-btns button { width: 40px; }
 }
 </style>

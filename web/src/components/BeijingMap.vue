@@ -1,9 +1,10 @@
 <template>
   <div class="map-root">
     <div ref="el" class="map-canvas"></div>
+    <div v-if="!geoLoading && !itemsForView().some(item => item.value != null)" class="map-empty">当前范围暂无该指标数据</div>
 
     <!-- 街道视图：返回按钮 + 边界缺失提示 -->
-    <button v-if="selected" class="back-btn" @click="$emit('back')">
+    <button v-if="selected" class="back-btn" type="button" @click="$emit('back')">
       <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
@@ -16,6 +17,17 @@
 
     <div v-if="geoLoading" class="geo-loading">
       <span class="gl-spin"></span>加载 {{ selected }} 街道边界…
+    </div>
+
+    <div class="map-controls" role="group" aria-label="地图缩放与视角">
+      <button type="button" aria-label="放大地图" title="放大" :disabled="geoLoading" @click="zoomMap(1.25)">+</button>
+      <button type="button" aria-label="缩小地图" title="缩小" :disabled="geoLoading" @click="zoomMap(0.8)">−</button>
+      <button type="button" aria-label="重置地图视角" title="重置视角" :disabled="geoLoading" @click="resetView">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <circle cx="12" cy="12" r="6"/>
+          <path d="M12 2v4m0 12v4M2 12h4m12 0h4" stroke-linecap="round"/>
+        </svg>
+      </button>
     </div>
   </div>
 </template>
@@ -38,40 +50,26 @@ const emit = defineEmits(['select', 'selectStreet', 'back'])
 
 const el = ref(null)
 let chart = null
+let sizeObserver
+let compact = false
+let geoRequest = 0
 
 const geoCache = new Map()      // 已加载的区级街道边界
 const activeGeo = ref(null)     // 当前显示的区街道边界
 const geoLoading = ref(false)
 
-const METRIC_META = {
-  count: {
-    label: '小区数量',
-    colors: ['#0d1a2e', '#1b3b66', '#2d6fae', '#4c9aff', '#9cccff'],
-    fmt: (v) => `${v} 个`,
-  },
-  feeAvg: {
-    label: '平均物业费',
-    colors: ['#0e2a24', '#155e4b', '#3f9e6a', '#c9b458', '#e8663c', '#d62828'],
-    fmt: (v) => `${v} 元/㎡·月`,
-  },
-  hh: {
-    label: '小区规模（户数合计）',
-    colors: ['#15102e', '#2a2060', '#4c3a9e', '#7a63d4', '#a78bfa', '#d8c9ff'],
-    fmt: (v) => (v >= 10000 ? `${(v / 10000).toFixed(1)} 万户` : `${v} 户`),
-  },
-  price: {
-    label: '平均挂牌价',
-    colors: ['#26060f', '#5c1030', '#9e2050', '#d64570', '#ec7d9d', '#f6bcd0'],
-    fmt: (v) => `${v.toLocaleString()} 元/㎡`,
-  },
-  rate: {
-    label: '自治组织覆盖率',
-    colors: ['#231a1a', '#4a2020', '#7a4a1e', '#3f7a3a', '#22c55e'],
-    fmt: (v) => `${(v * 100).toFixed(1)}%`,
-  },
+const MAP_SERIES = 'beijing-regions'
+const TEAL_RAMP = ['#d8eee8', '#a9d7cb', '#71b6a7', '#378d7e', '#17685d', '#0b4d46']
+const NO_DATA = '#e3eae6'
+const ACTIVE = '#dc653e'
+const ACTIVE_FILL = '#f3aa85'
+const METRIC_UNIT = {
+  count: (v) => `${v.toLocaleString()} 个`,
+  feeAvg: (v) => `${v.toFixed(2)} 元/㎡·月`,
+  hh: (v) => (v >= 10000 ? `${(v / 10000).toFixed(1)} 万户` : `${v} 户`),
+  price: (v) => `${v.toLocaleString()} 元/㎡`,
+  rate: (v) => `${(v * 100).toFixed(1)}%`,
 }
-
-const currentMeta = computed(() => METRIC_META[props.metric] || METRIC_META.count)
 
 // ── 街道名归一化 ──
 // 数据侧的街道名来自小区清单，边界侧来自行政区划图，二者的后缀不一定一致：
@@ -121,32 +119,36 @@ const missing = computed(() => {
 })
 
 async function loadDistrictGeo(d) {
+  const request = ++geoRequest
   if (!d) {
     activeGeo.value = null
+    geoLoading.value = false
+    render()
     return
   }
   if (geoCache.has(d)) {
     activeGeo.value = geoCache.get(d)
+    geoLoading.value = false
     render()
     return
   }
   geoLoading.value = true
   activeGeo.value = null
   try {
-    const url = new URL(`data/streets/${encodeURIComponent(d)}.json`, document.baseURI)
+    const url = `${import.meta.env.BASE_URL}data/streets/${encodeURIComponent(d)}.json`
     const res = await fetch(url)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const geo = await res.json()
     geoCache.set(d, geo)
     echarts.registerMap('streets_' + d, geo)
-    if (props.selected === d) {
+    if (geoRequest === request) {
       activeGeo.value = geo
       render()
     }
   } catch (e) {
     console.error('街道边界加载失败', d, e)
   } finally {
-    geoLoading.value = false
+    if (geoRequest === request) geoLoading.value = false
   }
 }
 
@@ -159,107 +161,116 @@ function mapNameForView() {
 }
 
 function buildOption() {
-  const meta = currentMeta.value
+  const formatUnit = METRIC_UNIT[props.metric] || METRIC_UNIT.count
   const items = itemsForView()
   const values = items.map((d) => d.value).filter((v) => v !== null && v !== undefined && v > 0)
   const max = values.length ? Math.max(...values) : 1
   const isStreet = !!props.selected
 
-  // 高亮项：区级比区名，街道级比数据侧写法
   const activeName = isStreet
-    ? (streetItems.value.find((s) => s.rawName === props.selectedStreet)?.name || '')
-    : props.selected
+    ? streetItems.value.find((s) => s.rawName === props.selectedStreet)?.name
+    : null
 
-  const data = items.map((d) => ({
-    name: d.name,
-    value: d.value === null || d.value === undefined ? '-' : Number(d.value),
-    itemStyle: d.name === activeName
-      ? { areaColor: '#2c4266', borderColor: '#7c5cff', borderWidth: 1.6 }
-      : undefined,
-    raw: d,
-  }))
+  const data = items.map((d) => {
+    const hasValue = d.value !== null && d.value !== undefined
+    const active = d.name === activeName
+    const dark = hasValue && d.value / max >= .71 && !active
+    return {
+      name: d.name,
+      value: hasValue ? Number(d.value) : '-',
+      // 单独着色的选区和缺失值保留自己的底色。
+      visualMap: hasValue && !active,
+      itemStyle: active ? { color: ACTIVE_FILL, areaColor: ACTIVE_FILL, borderColor: ACTIVE, borderWidth: 2 } : undefined,
+      label: dark ? { color: '#fff', textBorderColor: '#0b4d46' } : undefined,
+      raw: d,
+    }
+  })
 
   return {
     backgroundColor: 'transparent',
     animationDuration: 700,
     tooltip: {
       trigger: 'item',
-      backgroundColor: 'rgba(12,18,30,0.96)',
-      borderColor: '#2a3550',
+      confine: true,
+      backgroundColor: '#fffefa',
+      borderColor: '#ccdad4',
       borderWidth: 1,
       padding: [10, 14],
-      textStyle: { color: '#e8eefb', fontSize: 12 },
-      extraCssText: 'border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);border:1px solid #2a3550;',
+      textStyle: { color: '#153d36', fontSize: 12 },
+      extraCssText: 'border-radius:10px;box-shadow:0 7px 20px rgba(21,61,54,.13);',
       formatter: (p) => {
         const r = p.data && p.data.raw
-        if (!r) return `<b>${p.name}</b><br/><span style="color:#8b98b2">暂无数据</span>`
+        const name = echarts.format.encodeHTML(r?.rawName || r?.name || p.name)
+        if (!r) return `<b>${name}</b><br/><span style="color:#49675f">暂无数据</span>`
         const fee = r.feeAvg ? `${r.feeAvg.toFixed(2)} 元/㎡·月` : '—'
         const rate = r.count ? `${((r.selfGov / r.count) * 100).toFixed(1)}%` : '—'
         const hh = r.hh ? (r.hh >= 10000 ? `${(r.hh / 10000).toFixed(1)} 万户` : `${r.hh} 户`) : '—'
         const price = r.priceAvg ? `${r.priceAvg.toLocaleString()} 元/㎡` : '—'
         return `
-          <div style="font-weight:600;font-size:13px;margin-bottom:6px">${r.name}</div>
-          <div style="display:grid;grid-template-columns:auto auto;gap:2px 18px;font-size:12px;color:#b9c4d8">
-            <span style="color:#8b98b2">小区数</span><span style="text-align:right;color:#e8eefb">${r.count}</span>
-            <span style="color:#8b98b2">户数合计</span><span style="text-align:right;color:#e8eefb">${hh}</span>
-            <span style="color:#8b98b2">平均物业费</span><span style="text-align:right;color:#e8eefb">${fee}</span>
-            <span style="color:#8b98b2">平均挂牌价</span><span style="text-align:right;color:#e8eefb">${price}</span>
-            <span style="color:#8b98b2">业委会</span><span style="text-align:right;color:#22c55e">${r.regime['业委会'] || 0}</span>
-            <span style="color:#8b98b2">物管会</span><span style="text-align:right;color:#f59e0b">${r.regime['物管会'] || 0}</span>
-            <span style="color:#8b98b2">均未成立</span><span style="text-align:right;color:#ef4444">${r.regime['未成立'] || 0}</span>
+          <div style="font-weight:650;font-size:13px;margin-bottom:6px">${name}</div>
+          <div style="display:grid;grid-template-columns:auto auto;gap:3px 18px;font-size:12px;color:#49675f">
+            <span>小区数</span><span style="text-align:right;color:#153d36">${r.count.toLocaleString()}</span>
+            <span>户数合计</span><span style="text-align:right;color:#153d36">${hh}</span>
+            <span>平均物业费</span><span style="text-align:right;color:#153d36">${fee}</span>
+            <span>平均挂牌价</span><span style="text-align:right;color:#153d36">${price}</span>
+            <span>业委会</span><span style="text-align:right;color:#05755a">${r.regime['业委会'] || 0}</span>
+            <span>物管会</span><span style="text-align:right;color:#a65320">${r.regime['物管会'] || 0}</span>
+            <span>均未成立</span><span style="text-align:right;color:#b54736">${r.regime['未成立'] || 0}</span>
           </div>
-          <div style="margin-top:6px;padding-top:6px;border-top:1px solid #1f2a40;font-size:11px;color:#5b6880">
+          <div style="margin-top:6px;padding-top:6px;border-top:1px solid #dfe7e3;font-size:11px;color:#49675f">
             自治组织覆盖率 ${rate} · ${isStreet ? '点击只看该街道' : '点击查看街道'}
           </div>`
       },
     },
     visualMap: {
+      show: items.some(item => item.value != null),
       type: 'continuous',
       min: 0,
       max,
-      left: 14,
-      bottom: 18,
-      itemWidth: 12,
-      itemHeight: 110,
+      orient: 'horizontal',
+      left: 16,
+      bottom: 17,
+      itemWidth: 9,
+      itemHeight: compact ? 93 : 126,
+      textGap: 9,
       calculable: true,
-      inRange: { color: meta.colors },
-      text: [meta.fmt(max), '0'],
-      textStyle: { color: '#8b98b2', fontSize: 11 },
-      formatter: (v) => (props.metric === 'rate'
-        ? `${(v * 100).toFixed(0)}%`
-        : props.metric === 'feeAvg' ? v.toFixed(1)
-        : props.metric === 'hh' ? (v >= 10000 ? `${(v / 10000).toFixed(1)}万` : Math.round(v))
-        : props.metric === 'price' ? `${Math.round(v / 1000)}k`
-        : Math.round(v)),
+      inRange: { color: TEAL_RAMP },
+      outOfRange: { color: NO_DATA },
+      handleStyle: { color: '#fff', borderColor: '#0b7564', borderWidth: 1 },
+      indicatorStyle: { color: ACTIVE },
+      textStyle: { color: '#49675f', fontSize: compact ? 10 : 11 },
+      formatter: v => v ? formatUnit(['feeAvg', 'rate'].includes(props.metric) ? v : Math.round(v)) : '0',
     },
     series: [
       {
+        id: MAP_SERIES,
         type: 'map',
         map: mapNameForView(),
         roam: true,
-        // 街道级用 top/bottom/left/right 框定绘制区，交给 echarts 自适应 bbox；
-        // 用 layoutCenter+layoutSize 时容器高宽比一变就容易偏上或偏下
-        ...(isStreet
-          ? { top: 18, bottom: 30, left: 30, right: 30, zoom: 1 }
-          : { zoom: 1.14, center: [116.36, 40.1], layoutCenter: ['50%', '52%'], layoutSize: '96%' }),
-        scaleLimit: { min: 0.85, max: 10 },
+        layoutCenter: ['50%', '48%'],
+        layoutSize: '87%',
+        zoom: 1,
+        scaleLimit: { min: 0.75, max: 10 },
         selectedMode: false,
         data,
         labelLayout: { hideOverlap: true },
         itemStyle: {
-          areaColor: '#111a2b',
-          borderColor: isStreet ? '#2c3d5c' : '#25334d',
-          borderWidth: isStreet ? 0.8 : 0.9,
-          shadowColor: 'rgba(76,154,255,0.10)',
-          shadowBlur: 16,
+          color: NO_DATA,
+          areaColor: NO_DATA,
+          borderColor: '#fff',
+          borderWidth: isStreet ? 0.7 : 1.1,
         },
         label: {
           show: true,
-          color: '#b8c6da',
-          fontSize: isStreet ? 9 : 10.5,
-          lineHeight: isStreet ? 11 : 14,
+          color: '#153d36',
+          textBorderColor: '#f6fffb',
+          textBorderWidth: 1.5,
+          fontSize: isStreet ? 10 : compact ? 10 : 12,
+          fontWeight: 600,
+          lineHeight: isStreet ? 12 : 16,
           formatter: (p) => {
             const r = p.data && p.data.raw
+            if (compact) return coreOf(p.name).replace(/区$/, '')
             if (!r || !r.count) return p.name
             if (isStreet) return p.name
             if (props.metric === 'rate') return `${p.name}\n${((r.selfGov / r.count) * 100).toFixed(0)}%`
@@ -270,13 +281,11 @@ function buildOption() {
           },
         },
         emphasis: {
-          label: { show: true, color: '#ffffff', fontSize: isStreet ? 11 : 12, fontWeight: 600 },
+          label: { show: true, color: '#542818', textBorderColor: '#fff1e7', fontSize: isStreet ? 11 : 12, fontWeight: 700 },
           itemStyle: {
-            areaColor: '#2a3f63',
-            borderColor: '#4c9aff',
-            borderWidth: 1.6,
-            shadowColor: 'rgba(76,154,255,0.45)',
-            shadowBlur: 22,
+            areaColor: '#f7c4a9',
+            borderColor: ACTIVE,
+            borderWidth: 1.8,
           },
         },
       },
@@ -291,8 +300,25 @@ function render() {
   chart.setOption(buildOption(), true)
 }
 
+function zoomMap(factor) {
+  if (!chart) return
+  chart.dispatchAction({
+    type: 'geoRoam',
+    componentType: 'series',
+    seriesId: MAP_SERIES,
+    zoom: factor,
+    originX: chart.getWidth() / 2,
+    originY: chart.getHeight() * .48,
+  })
+}
+
+function resetView() {
+  chart?.setOption({ series: [{ id: MAP_SERIES, center: null, zoom: 1 }] })
+}
+
 onMounted(() => {
   chart = echarts.init(el.value, null, { renderer: 'canvas' })
+  compact = chart.getWidth() < 500
   render()
   chart.on('click', (p) => {
     if (p.componentType !== 'series' && p.componentType !== 'geo') return
@@ -303,28 +329,27 @@ onMounted(() => {
       emit('select', p.name)
     }
   })
-  window.addEventListener('resize', onResize)
+  sizeObserver = new ResizeObserver(onResize)
+  sizeObserver.observe(el.value)
   if (props.selected) loadDistrictGeo(props.selected)
 })
 
 function onResize() {
-  chart && chart.resize()
+  if (!chart) return
+  chart.resize()
+  const nextCompact = chart.getWidth() < 500
+  if (nextCompact === compact) return
+  compact = nextCompact
+  render()
 }
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', onResize)
+  sizeObserver?.disconnect()
   chart && chart.dispose()
   chart = null
 })
 
-watch(() => props.selected, (d, old) => {
-  if (!d) {
-    activeGeo.value = null
-    render()
-  } else {
-    loadDistrictGeo(d)
-  }
-})
+watch(() => props.selected, loadDistrictGeo)
 watch(() => [props.districts, props.streets, props.metric, props.selectedStreet], render, { deep: true })
 </script>
 
@@ -333,44 +358,73 @@ watch(() => [props.districts, props.streets, props.metric, props.selectedStreet]
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: 480px;
+  min-height: 0;
 }
 .map-canvas {
-  width: 100%;
-  height: 100%;
-  min-height: 480px;
+  position: absolute;
+  inset: 0;
 }
+.map-empty { position: absolute; left: 16px; bottom: 16px; color: var(--text-dim); font-size: 12px; pointer-events: none; }
 
 .back-btn {
   position: absolute;
-  top: 6px;
-  left: 8px;
+  top: 12px;
+  left: 12px;
   z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  background: rgba(20, 28, 44, 0.9);
+  background: var(--panel);
   border: 1px solid var(--border);
-  color: var(--text-dim);
+  color: var(--text);
   font-family: inherit;
   font-size: 11.5px;
-  padding: 5px 10px 5px 7px;
+  padding: 7px 11px 7px 8px;
   border-radius: 8px;
   cursor: pointer;
-  backdrop-filter: blur(6px);
-  transition: all 0.15s;
+  transition: color .15s, border-color .15s, background .15s;
 }
-.back-btn:hover { color: var(--text); border-color: #3a4a6b; }
+
+.map-controls {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 3;
+  display: grid;
+  gap: 6px;
+}
+
+.map-controls button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: 21px/1 system-ui, sans-serif;
+  box-shadow: 0 3px 8px #214e4012;
+  cursor: pointer;
+}
+
+.map-controls button:disabled { opacity: .5; cursor: default; }
+.back-btn:hover, .map-controls button:hover:not(:disabled) {
+  color: #a54e2f;
+  border-color: #dc986f;
+  background: #fff5ee;
+}
+.back-btn:focus-visible, .map-controls button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
 .geo-warn {
   position: absolute;
-  left: 8px;
-  top: 36px;
+  left: 12px;
+  top: 50px;
   z-index: 3;
   max-width: 58%;
-  background: rgba(245, 158, 11, 0.1);
-  border: 1px solid rgba(245, 158, 11, 0.28);
-  color: #b99a63;
+  background: #fff4e8;
+  border: 1px solid #ebc7ac;
+  color: #86502c;
   font-size: 10.5px;
   line-height: 1.5;
   padding: 5px 9px;
@@ -387,13 +441,13 @@ watch(() => [props.districts, props.streets, props.metric, props.selectedStreet]
   gap: 8px;
   color: var(--text-dim);
   font-size: 12px;
-  background: rgba(11, 16, 26, 0.55);
+  background: #f4f7f5dc;
   z-index: 2;
 }
 .gl-spin {
   width: 14px;
   height: 14px;
-  border: 2px solid #24314a;
+  border: 2px solid var(--border);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: glspin 0.8s linear infinite;

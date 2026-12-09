@@ -1,5 +1,8 @@
 <template>
-  <span
+  <component
+    :is="clickable ? 'button' : 'span'"
+    :type="clickable ? 'button' : undefined"
+    :aria-haspopup="clickable ? 'dialog' : undefined"
     class="fee-cell"
     :class="{ clk: clickable, suspect: isSuspect }"
     :title="tip"
@@ -29,7 +32,7 @@
       <span class="other">非住宅</span>
     </template>
     <span v-else class="na">—</span>
-  </span>
+  </component>
 </template>
 
 <script setup>
@@ -76,31 +79,36 @@ function onClick() {
 .fee-cell {
   display: inline-flex;
   align-items: baseline;
-  gap: 1px;
+  gap: 2px;
+  color: inherit;
+  font: inherit;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .fee-cell.clk {
   cursor: pointer;
-  border-bottom: 1px dashed rgba(76, 154, 255, 0.45);
-  padding-bottom: 1px;
+  border: 0;
+  background: none;
+  padding: 0 0 1px;
+  text-decoration: underline dotted var(--accent);
+  text-underline-offset: 3px;
 }
-.fee-cell.clk:hover { border-bottom-color: var(--accent); color: #cfe3ff; }
-.lo { opacity: 0.85; }
-.dash { opacity: 0.45; margin: 0 1px; }
-.hi { font-weight: 600; }
+.fee-cell.clk:hover { color: var(--accent); text-decoration-style: solid; }
+.fee-cell.clk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.lo, .dash { color: var(--text-dim); }
+.hi { font-weight: 650; }
 .tiers {
-  font-size: 9px;
-  color: var(--text-faint);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 0 2px;
-  margin-left: 3px;
+  font-size: 10px;
+  color: var(--text-dim);
+  background: var(--panel-2);
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+  padding-inline: 3px;
+  margin-left: 2px;
   line-height: 1.5;
   font-variant-numeric: normal;
 }
-.other { font-size: 10.5px; color: var(--text-faint); }
-.na { color: #3d4a60; }
-.bad { color: #f87171; }
-.suspect { color: #f87171; }
+.other, .na { color: var(--text-faint); }
+.other { font-size: 11px; }
+.bad, .fee-cell.suspect { color: var(--red); }
 </style>

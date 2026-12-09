@@ -1,0 +1,65 @@
+/* The standalone artwork and the 3D exhibition keep their original palette. */
+body:has(.app:not(.is-fold)), .app:not(.is-fold), .app .site-bar {
+  --bg: #f5f6f2;
+  --bg-grad: none;
+  --panel: #fff;
+  --panel-2: #f4f7f5;
+  --panel-3: #e1efea;
+  --border: #cddbd6;
+  --border-soft: #dfe7e3;
+  --text: #153d36;
+  --text-dim: #49675f;
+  --text-faint: #647a73;
+  --accent: #0b7564;
+  --accent-2: #df6135;
+  --green: #05755a;
+  --orange: #ac571a;
+  --red: #b54736;
+  --cyan: #14767a;
+  --shadow: 0 10px 32px #17392e12;
+  --radius: 14px;
+  color: var(--text);
+  color-scheme: light;
+}
+.app {
+  --site-width: 1740px;
+  --gutter: clamp(22px, 3vw, 54px);
+  font-variant-numeric: tabular-nums;
+}
+.app:not(.is-fold) { min-height: 100%; background: var(--bg); }
+body:has(.app:not(.is-fold)) ::-webkit-scrollbar-thumb,
+body:has(.app:not(.is-fold))::-webkit-scrollbar-thumb { background: #bbcec8; }
+.app:not(.is-fold) :focus-visible, .site-bar :focus-visible {
+  outline: 3px solid #e67c4a;
+  outline-offset: 2px;
+}
+.app:not(.is-fold) .panel { box-shadow: 0 2px 5px #10352c03; }
+.app:not(.is-fold) .panel-title { font-size: 16px; font-weight: 650; }
+.app:not(.is-fold) .panel-title .sub { font-size: 12px; }
+.app:not(.is-fold) .tabs button.active { background: var(--panel); color: var(--accent); box-shadow: 0 1px 4px #223d3620; }
+.site-dialog {
+  margin: auto;
+  border: 0;
+  border-radius: 18px;
+  width: min(560px, calc(100% - 28px));
+  max-height: min(85dvh, 820px);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 30px 100px #102c2860;
+  overscroll-behavior: contain;
+}
+.site-dialog::backdrop { background: #102f2b70; }
+body:has(.site-dialog[open], .pm-mask[open]) { overflow: hidden; }
+.dialog-inner { padding: clamp(18px, 3vw, 30px); }
+.dialog-title { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 15px; }
+.dialog-title h2 { font-size: 21px; }
+.dialog-title .close {
+  display: grid; place-items: center; background: var(--panel-2); border: 0; color: var(--text);
+  border-radius: 50%; width: 34px; height: 34px; font-size: 23px; line-height: 1; cursor: pointer;
+}
+@media (max-width: 730px) {
+  .app { --gutter: 14px; }
+}
+@media (max-width: 360px) {
+  .app { --gutter: 10px; }
+}

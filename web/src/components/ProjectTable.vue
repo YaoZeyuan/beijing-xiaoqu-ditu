@@ -1,46 +1,49 @@
 <template>
   <section class="panel tbl-panel">
     <div class="tbl-head">
-      <div class="panel-title" style="padding:0">
+      <h2 class="panel-title tbl-title">
         小区名录
         <span class="sub">{{ projects.length.toLocaleString() }} 条</span>
-      </div>
+      </h2>
       <div class="tbl-tools">
-        <div class="tabs sort-tabs">
+        <div class="tabs sort-tabs" role="group" aria-label="小区名录排序">
           <button
             v-for="s in SORTS"
             :key="s.key"
             :class="{ active: sortKey === s.key }"
+            :aria-pressed="sortKey === s.key"
             @click="setSort(s.key)"
           >{{ s.label }}</button>
         </div>
-        <input v-model.trim="localKw" class="text-input mini-input" placeholder="表内筛选" />
+        <input v-model.trim="localKw" class="text-input mini-input" type="search" aria-label="在小区名录内筛选" placeholder="在小区名录内筛选" />
       </div>
     </div>
 
-    <div class="tbl-wrap">
+    <div class="tbl-wrap" tabindex="0" role="region" aria-label="小区名录表">
       <table>
         <thead>
           <tr>
-            <th class="c-name">小区名称</th>
-            <th class="c-dist">城区</th>
-            <th class="c-street">街道</th>
-            <th class="c-regime">治理状态</th>
-            <th class="c-fee">物业费</th>
-            <th class="c-hh">户数</th>
-            <th class="c-price">挂牌价</th>
-            <th class="c-year">建成</th>
-            <th class="c-company">物业服务企业</th>
-            <th class="c-gov">官方</th>
+            <th scope="col" class="c-name">小区名称</th>
+            <th scope="col" class="c-dist">城区</th>
+            <th scope="col" class="c-street">街道</th>
+            <th scope="col" class="c-regime">治理状态</th>
+            <th scope="col" class="c-fee">物业费</th>
+            <th scope="col" class="c-hh">户数</th>
+            <th scope="col" class="c-price">挂牌价</th>
+            <th scope="col" class="c-year">建成</th>
+            <th scope="col" class="c-company">物业服务企业</th>
+            <th scope="col" class="c-gov">官方</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="p in pageRows" :key="p.name + p.street">
-            <td class="c-name" :title="`${p.name} — 点击查看详情与物业费构成`" @click="openDetail(p)">{{ p.name }}</td>
+            <td class="c-name" @click="openDetail(p)">
+              <button class="project-name" :title="`${p.name} — 点击查看详情与物业费构成`" @click.stop="openDetail(p)">{{ p.name }}</button>
+            </td>
             <td class="c-dist">{{ p.district.replace(/区$/, '') }}</td>
             <td class="c-street" :title="p.street">{{ p.street || '—' }}</td>
             <td class="c-regime">
-              <span class="regime-tag" :style="regimeStyle(p.regime)">{{ p.regime }}</span>
+              <span class="regime-tag" :style="{ '--tag-color': regimeColor(p.regime) }">{{ p.regime }}</span>
             </td>
             <td class="c-fee"><FeeCell :project="p" /></td>
             <td class="c-hh" :title="p.hhScope === '整小区合计·分区未拆' ? HH_TIP : ''">
@@ -52,14 +55,14 @@
             <td class="c-gov"><GovLink :id="p.id" :name="p.name" /></td>
           </tr>
           <tr v-if="!pageRows.length">
-            <td colspan="10" class="no-data">没有符合条件的小区</td>
+            <td colspan="10" class="no-data"><span>没有符合条件的小区</span></td>
           </tr>
         </tbody>
       </table>
     </div>
 
     <div class="pager">
-      <span class="pg-info">
+      <span class="pg-info" aria-live="polite">
         第 {{ page }} / {{ totalPages }} 页 · 共 {{ rows.length.toLocaleString() }} 条
       </span>
       <div class="pg-right">
@@ -70,11 +73,11 @@
           </select>
           条
         </label>
-        <div class="pg-btns">
-          <button :disabled="page <= 1" title="第一页" @click="goPage(1)">«</button>
-          <button :disabled="page <= 1" title="上一页" @click="goPage(page - 1)">‹</button>
-          <button :disabled="page >= totalPages" title="下一页" @click="goPage(page + 1)">›</button>
-          <button :disabled="page >= totalPages" title="最后一页" @click="goPage(totalPages)">»</button>
+        <div class="pg-btns" role="group" aria-label="小区名录分页">
+          <button :disabled="page <= 1" aria-label="第一页" title="第一页" @click="goPage(1)">«</button>
+          <button :disabled="page <= 1" aria-label="上一页" title="上一页" @click="goPage(page - 1)">‹</button>
+          <button :disabled="page >= totalPages" aria-label="下一页" title="下一页" @click="goPage(page + 1)">›</button>
+          <button :disabled="page >= totalPages" aria-label="最后一页" title="最后一页" @click="goPage(totalPages)">»</button>
         </div>
       </div>
     </div>
@@ -96,7 +99,6 @@ import GovLink from './GovLink.vue'
 
 const props = defineProps({
   projects: { type: Array, required: true },
-  selectedStreet: { type: String, default: '' },
   // 分页状态由 App 持有并同步到 URL，组件只负责渲染和上报
   page: { type: Number, default: 1 },
   size: { type: Number, default: 10 },
@@ -164,129 +166,157 @@ watch(() => rows.value.length, () => {
   if (props.page > totalPages.value) emit('update:page', totalPages.value)
 })
 
-const REGIME_STYLE = {
-  业委会: { color: '#22c55e', background: 'rgba(34,197,94,.12)', borderColor: 'rgba(34,197,94,.3)' },
-  物管会: { color: '#f59e0b', background: 'rgba(245,158,11,.12)', borderColor: 'rgba(245,158,11,.3)' },
-  未成立: { color: '#ef4444', background: 'rgba(239,68,68,.1)', borderColor: 'rgba(239,68,68,.28)' },
-  未知: { color: '#8b98b2', background: 'rgba(139,152,178,.1)', borderColor: 'rgba(139,152,178,.25)' },
+const REGIME_COLOR = {
+  业委会: 'var(--green)',
+  物管会: 'var(--orange)',
+  未成立: 'var(--red)',
 }
-function regimeStyle(r) {
-  return REGIME_STYLE[r] || REGIME_STYLE['未知']
+function regimeColor(r) {
+  return REGIME_COLOR[r] || 'var(--text-faint)'
 }
 </script>
 
 <style scoped>
-.tbl-panel { display: flex; flex-direction: column; overflow: hidden; }
-.tbl-head {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 14px; padding: 13px 16px 10px; flex-wrap: wrap;
+.tbl-panel { display: flex; min-width: 0; flex-direction: column; overflow: hidden; }
+.tbl-head, .pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 12px 16px;
 }
-.tbl-tools { display: flex; align-items: center; gap: 10px; }
-.sort-tabs { padding: 2px; }
-.sort-tabs button { padding: 4px 10px; font-size: 11.5px; }
-.mini-input { width: 150px; padding: 5px 9px; font-size: 11.5px; }
-
-.tbl-wrap { max-height: 340px; overflow: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-thead th {
-  position: sticky; top: 0; z-index: 1;
+.tbl-head { border-bottom: 1px solid var(--border-soft); }
+.tbl-title { justify-content: flex-start; gap: 10px; padding: 0; font-size: 16px; font-weight: 670; }
+.tbl-title .sub { font-size: 12px; }
+.tbl-tools, .sort-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.tbl-tools { gap: 8px; }
+.sort-tabs button { min-height: 33px; padding: 4px 10px; }
+.mini-input {
+  width: 170px;
+  min-height: 37px;
+  padding: 5px 9px;
+  color: var(--text);
   background: var(--panel-2);
-  color: var(--text-faint);
-  font-weight: 500;
-  font-size: 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.mini-input::placeholder { color: var(--text-faint); }
+
+.tbl-wrap { min-width: 0; max-height: 445px; overflow: auto; }
+table {
+  width: 100%;
+  min-width: 940px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 8px;
+  color: var(--text-dim);
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 650;
   text-align: left;
-  padding: 8px 10px;
-  letter-spacing: 0.3px;
-  border-bottom: 1px solid var(--border-soft);
   white-space: nowrap;
 }
 tbody td {
-  padding: 7px 10px;
-  border-bottom: 1px solid #161f31;
-  color: var(--text-dim);
-  white-space: nowrap;
+  padding: 5px 8px;
   overflow: hidden;
-  text-overflow: ellipsis;
-}
-tbody tr:hover td { background: rgba(76, 154, 255, 0.045); }
-.c-name { width: 22%; color: var(--text); cursor: pointer; }
-.c-name:hover { color: #9cc6ff; text-decoration: underline; text-decoration-color: rgba(76,154,255,.45); text-underline-offset: 2px; }
-.c-dist { width: 62px; }
-.c-street { width: 15%; }
-.c-regime { width: 84px; }
-.c-fee { width: 106px; text-align: right; font-variant-numeric: tabular-nums; }
-.c-hh { width: 66px; text-align: right; font-variant-numeric: tabular-nums; }
-.c-price { width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
-.c-gov { width: 46px; text-align: right; }
-.c-year { width: 58px; text-align: right; font-variant-numeric: tabular-nums; }
-.c-company { width: 24%; }
-.na { color: #3d4a60; }
-.suspect { color: #f87171; }
-.suspect em {
-  font-style: normal;
-  font-size: 10px;
-  margin-left: 1px;
-  opacity: 0.85;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  line-height: 9px;
-  text-align: center;
-}
-
-.regime-tag {
-  display: inline-block;
-  font-size: 10.5px;
-  padding: 1px 7px;
-  border-radius: 5px;
-  border: 1px solid transparent;
-  line-height: 1.55;
-}
-
-.no-data { text-align: center; color: var(--text-faint); padding: 30px 0; }
-
-.pager {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 9px 16px 12px;
-  border-top: 1px solid var(--border-soft);
-  font-size: 11.5px; color: var(--text-faint);
-  flex-wrap: wrap; gap: 8px;
-}
-.pg-btns { display: flex; gap: 4px; }
-.pg-right { display: flex; align-items: center; gap: 12px; }
-.pg-size {
-  display: inline-flex; align-items: center; gap: 5px;
-  color: var(--text-faint); font-size: 11.5px;
-}
-.pg-size select {
-  appearance: none;
-  padding: 3px 18px 3px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background:
-    linear-gradient(45deg, transparent 50%, var(--text-faint) 50%) right 8px center / 4px 4px no-repeat,
-    linear-gradient(135deg, var(--text-faint) 50%, transparent 50%) right 4px center / 4px 4px no-repeat,
-    var(--panel-2);
   color: var(--text-dim);
-  font-size: 11.5px;
+  border-bottom: 1px solid var(--border-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+tbody tr:hover td { background: var(--panel-2); }
+tbody tr:last-child td { border-bottom: 0; }
+.c-name { width: 22%; cursor: pointer; }
+th.c-name { cursor: default; }
+.c-dist { width: 64px; }
+td.c-dist { color: var(--text-faint); }
+.c-street { width: 16%; }
+.c-regime { width: 84px; }
+.c-fee, .c-hh, .c-price, .c-year, .c-gov { text-align: right; font-variant-numeric: tabular-nums; }
+.c-fee { width: 112px; }
+.c-hh { width: 70px; }
+.c-price { width: 76px; }
+.c-year { width: 60px; }
+.c-gov { width: 48px; }
+.no-data { padding: 34px 12px; color: var(--text-faint); text-align: center; }
+
+.pager { color: var(--text-dim); border-top: 1px solid var(--border-soft); font-size: 12px; }
+
+.pg-info { font-variant-numeric: tabular-nums; }
+.pg-right, .pg-size, .pg-btns { display: flex; align-items: center; }
+.pg-right { flex-wrap: wrap; gap: 8px 12px; }
+.pg-size, .pg-btns { gap: 5px; }
+.pg-size select, .pg-btns button {
+  min-height: 34px;
+  color: var(--text-dim);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font: inherit;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  outline: none;
 }
-.pg-size select:hover { border-color: var(--accent); color: var(--text); }
-.pg-btns button {
-  width: 26px; height: 24px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text-dim);
+.pg-size select { padding: 3px 6px 3px 8px; }
+.pg-btns button { width: 34px; font-size: 17px; line-height: 1; }
+.pg-size select:hover, .pg-btns button:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--panel-3);
+  border-color: var(--accent);
+}
+.pg-btns button:disabled { opacity: 0.42; cursor: default; }
+
+.project-name {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  overflow: hidden;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 630;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
-  font-size: 12px;
-  line-height: 1;
-  transition: all 0.14s;
 }
-.pg-btns button:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
-.pg-btns button:disabled { opacity: 0.32; cursor: default; }
+.project-name:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.regime-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  color: var(--tag-color);
+  background: var(--panel-2);
+  background: color-mix(in srgb, var(--tag-color) 8%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--tag-color) 22%, var(--panel));
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+:is(button, select, input, .tbl-wrap):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (max-width: 640px) {
+  .tbl-head, .pager { padding: 10px; }
+  .tbl-tools, .mini-input { width: 100%; }
+  .mini-input { font-size: 16px; }
+  .sort-tabs button { min-height: 38px; }
+  .no-data { text-align: left; }
+  .no-data span { position: sticky; left: 12px; display: inline-block; }
+  .pg-size select, .pg-btns button { min-height: 40px; }
+  .pg-btns button { width: 40px; }
+}
 </style>

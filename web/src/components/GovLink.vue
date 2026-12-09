@@ -5,10 +5,12 @@
     :href="href || undefined"
     :target="href ? '_blank' : undefined"
     :rel="href ? 'noopener noreferrer' : undefined"
+    :aria-label="text ? undefined : tip"
+    :aria-disabled="!href || undefined"
     :title="tip"
     @click="onClick"
   >
-    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2">
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
       <path d="M14 4h6v6" stroke-linecap="round" stroke-linejoin="round" />
       <path d="M20 4l-8.5 8.5" stroke-linecap="round" />
       <path d="M18 14.5V19a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 014 19V8a1.5 1.5 0 011.5-1.5H10" stroke-linecap="round" />
@@ -51,24 +53,23 @@ function onClick(e) {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-dim);
   text-decoration: none;
-  padding: 1px 5px;
-  border-radius: 5px;
+  padding: 2px 5px;
+  border-radius: 6px;
   border: 1px solid transparent;
-  transition: all 0.14s;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
   white-space: nowrap;
   cursor: pointer;
   line-height: 1.5;
   font-family: inherit;
 }
-.gov-link:hover {
+.gov-link:not(.off):hover {
   color: var(--accent);
-  border-color: rgba(76, 154, 255, 0.4);
-  background: rgba(76, 154, 255, 0.08);
+  border-color: var(--border);
+  background: var(--panel-3);
 }
-.gov-link.off { opacity: 0.28; cursor: not-allowed; }
-.gov-link.off:hover { color: var(--text-faint); border-color: transparent; background: none; }
-.gl-text { font-size: 10.5px; }
+.gov-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gov-link.off { color: var(--text-faint); opacity: 0.65; cursor: default; }
 </style>

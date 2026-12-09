@@ -1,19 +1,19 @@
 <template>
   <Teleport to="body">
     <Transition name="pm">
-      <div v-if="project" class="pm-mask" @click.self="close">
-        <div class="pm-card" role="dialog" aria-modal="true">
+      <dialog v-if="project" ref="dialog" class="pm-mask" aria-labelledby="project-detail-title" @click.self="close" @cancel.prevent="close">
+        <div class="pm-card">
           <header class="pm-head">
             <div class="pm-title-wrap">
-              <h2 class="pm-name">{{ project.name }}</h2>
+              <h2 id="project-detail-title" class="pm-name">{{ project.name }}</h2>
               <div class="pm-loc">
                 {{ project.district }}
                 <span class="sep">·</span>
                 {{ project.street === '未标注街道' ? '街道未标注' : project.street }}
               </div>
             </div>
-            <button class="pm-x" title="关闭（Esc）" @click="close">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <button class="pm-x" type="button" title="关闭（Esc）" aria-label="关闭小区详情" @click="close">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
               </svg>
             </button>
@@ -22,11 +22,11 @@
           <div class="pm-body">
             <!-- ── 基本信息 ── -->
             <section class="pm-sec">
-              <div class="pm-sec-h">基本信息</div>
+              <h3 class="pm-sec-h">基本信息</h3>
               <dl class="pm-grid">
                 <div class="kv">
                   <dt>治理状态</dt>
-                  <dd><span class="regime-tag" :style="regimeStyle(project.regime)">{{ project.regime }}</span></dd>
+                  <dd><span class="regime-tag" :class="REGIME_TONE[project.regime]">{{ project.regime }}</span></dd>
                 </div>
                 <div class="kv">
                   <dt>计费方式</dt>
@@ -70,10 +70,10 @@
 
             <!-- ── 物业费 ── -->
             <section class="pm-sec">
-              <div class="pm-sec-h">
+              <h3 class="pm-sec-h">
                 物业费构成
                 <span class="pm-sec-sub">元 / ㎡ · 月</span>
-              </div>
+              </h3>
 
               <template v-if="items.length">
                 <div v-if="kind === 'range'" class="pm-note">
@@ -109,7 +109,7 @@
                   下表仅作原始登记留档。
                 </div>
 
-                <div class="pm-tbl-wrap">
+                <div class="pm-tbl-wrap" tabindex="0" role="region" aria-label="物业费档位明细">
                   <table class="pm-tbl">
                     <thead>
                       <tr>
@@ -154,25 +154,31 @@
           <footer class="pm-foot">
             <span class="pm-src">数据来源：北京市住建委物业项目信息查询</span>
             <div class="pm-acts">
-              <button class="pm-btn ghost" @click="close">关闭</button>
+              <button class="pm-btn" type="button" @click="close">关闭</button>
               <GovLink v-if="project.id" :id="project.id" :name="project.name" text="政府原页面" />
               <span v-else class="pm-noid">该项目无项目编号，无法直达官方页面</span>
             </div>
           </footer>
         </div>
-      </div>
+      </dialog>
     </Transition>
   </Teleport>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { detailProject, closeDetail } from '../utils/detailStore'
 import { feeView, fmtPrice, tierIsLive, tierIsOdd, FEE_VALID_MAX } from '../utils/fee'
 import GovLink from './GovLink.vue'
 
 const project = computed(() => detailProject.value)
-const close = closeDetail
+const dialog = ref(null)
+watch(dialog, el => el?.showModal(), { flush: 'post' })
+function close() {
+  dialog.value?.close()
+  closeDetail()
+}
+onUnmounted(closeDetail)
 
 // 户数/挂牌价来源说明（链家=开源小区库匹配，AI=互联网公开页补查）
 const SRC_TIP = {
@@ -211,251 +217,214 @@ const sortedItems = computed(() => {
     || (b.price ?? 0) - (a.price ?? 0))
 })
 
-const REGIME_STYLE = {
-  业委会: { color: '#22c55e', background: 'rgba(34,197,94,.12)', borderColor: 'rgba(34,197,94,.3)' },
-  物管会: { color: '#f59e0b', background: 'rgba(245,158,11,.12)', borderColor: 'rgba(245,158,11,.3)' },
-  未成立: { color: '#ef4444', background: 'rgba(239,68,68,.1)', borderColor: 'rgba(239,68,68,.28)' },
-  未知: { color: '#8b98b2', background: 'rgba(139,152,178,.1)', borderColor: 'rgba(139,152,178,.25)' },
-}
-function regimeStyle(r) {
-  return REGIME_STYLE[r] || REGIME_STYLE['未知']
+const REGIME_TONE = {
+  业委会: 'green',
+  物管会: 'orange',
+  未成立: 'red',
 }
 
-function onKey(e) {
-  if (e.key === 'Escape' && project.value) close()
-}
-onMounted(() => window.addEventListener('keydown', onKey))
-onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <style scoped>
-.pm-mask {
+.pm-mask::backdrop { background: transparent; }
+.pm-mask[open] {
   position: fixed;
   inset: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
   z-index: 900;
-  background: rgba(4, 7, 13, 0.72);
-  backdrop-filter: blur(3px);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 24px;
+  background: rgba(16, 45, 40, 0.45);
+  backdrop-filter: blur(2px);
 }
 .pm-card {
-  width: min(720px, 100%);
-  max-height: min(84vh, 760px);
+  width: min(760px, 100%);
+  min-width: 0;
+  max-height: min(86dvh, 800px);
   display: flex;
   flex-direction: column;
   background: var(--panel);
+  color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  border-radius: var(--radius);
+  box-shadow: 0 24px 60px rgba(16, 45, 40, 0.2);
   overflow: hidden;
 }
-
 .pm-head {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
-  padding: 16px 18px 12px;
+  gap: 12px;
+  padding: 18px 22px 14px;
   border-bottom: 1px solid var(--border-soft);
 }
-.pm-name { font-size: 16px; font-weight: 650; letter-spacing: 0.2px; line-height: 1.4; }
-.pm-loc { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
-.pm-loc .sep { margin: 0 3px; opacity: 0.6; }
-.pm-x {
-  flex-shrink: 0;
-  width: 28px; height: 28px;
-  display: grid; place-items: center;
-  border-radius: 7px;
+.pm-title-wrap { min-width: 0; }
+.pm-name { font-size: clamp(19px, 3vw, 24px); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.pm-loc { color: var(--text-dim); font-size: 13px; margin-top: 4px; }
+.pm-loc .sep { margin-inline: 3px; color: var(--text-faint); }
+
+.pm-x, .pm-btn {
+  display: inline-grid;
+  place-items: center;
+  min-height: 36px;
   border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text-dim);
-  cursor: pointer;
-  transition: all 0.14s;
-}
-.pm-x:hover { color: var(--text); border-color: #3a4a6b; }
-
-.pm-body { overflow-y: auto; padding: 4px 18px 18px; }
-
-.pm-sec { padding-top: 14px; }
-.pm-sec-h {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  padding-bottom: 8px;
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-}
-.pm-sec-sub { font-size: 10.5px; font-weight: 400; color: var(--text-faint); }
-
-.pm-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  background: var(--border-soft);
-  border: 1px solid var(--border-soft);
-  border-radius: 9px;
-  overflow: hidden;
-}
-.kv { background: var(--panel-2); padding: 8px 11px; display: flex; gap: 10px; align-items: baseline; }
-.kv.wide { grid-column: 1 / -1; }
-.kv dt { font-size: 10.5px; color: var(--text-faint); flex-shrink: 0; min-width: 78px; }
-.kv dd { font-size: 12px; color: var(--text); }
-
-.scope-tag {
-  display: inline-block;
-  margin-left: 4px;
-  font-size: 10.5px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgba(139, 92, 246, 0.16);
-  color: #a78bfa;
-  border: 1px solid rgba(139, 92, 246, 0.35);
-  line-height: 1.6;
-}
-
-.regime-tag {
-  display: inline-block;
-  font-size: 10.5px;
-  padding: 0 6px;
-  border-radius: 4px;
-  border: 1px solid transparent;
-  line-height: 1.6;
-}
-
-/* 户数/挂牌价来源标签：链家=蓝，AI=紫 */
-.src-tag {
-  display: inline-block;
-  margin-left: 5px;
-  font-size: 9.5px;
-  padding: 0 4px;
-  border-radius: 3px;
-  line-height: 1.5;
-  color: #9cccff;
-  background: rgba(76, 154, 255, 0.1);
-  border: 1px solid rgba(76, 154, 255, 0.25);
-  vertical-align: 1px;
-  cursor: help;
-}
-.src-tag[title*='互联网'] {
-  color: #c4b5fd;
-  background: rgba(139, 92, 246, 0.1);
-  border-color: rgba(139, 92, 246, 0.28);
-}
-
-.pm-note {
-  font-size: 11.5px;
-  line-height: 1.75;
-  color: var(--text-dim);
-  background: var(--panel-2);
-  border: 1px solid var(--border-soft);
-  border-left: 2px solid rgba(76, 154, 255, 0.55);
   border-radius: 7px;
-  padding: 8px 11px;
-  margin-bottom: 9px;
-}
-.pm-note b { color: var(--text); }
-.pm-note .warn { color: #fbbf24; }
-.pm-note.dim { border-left-color: var(--border); color: var(--text-faint); }
-
-.pm-tbl-wrap {
-  border: 1px solid var(--border-soft);
-  border-radius: 9px;
-  overflow: auto;
-  max-height: 260px;
-}
-.pm-tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-.pm-tbl thead th {
-  position: sticky; top: 0;
-  background: var(--panel-3);
-  color: var(--text-faint);
-  font-weight: 500;
-  font-size: 10.5px;
-  text-align: left;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-.pm-tbl th.r, .pm-tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
-.pm-tbl td {
-  padding: 6px 10px;
-  border-bottom: 1px solid #161f31;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-.pm-tbl tbody tr:last-child td { border-bottom: none; }
-.pm-tbl .prop { color: var(--text); }
-.pm-tbl .strong { color: var(--text); font-weight: 600; }
-.pm-tbl tr.ghost td { opacity: 0.42; }
-.pm-tbl tr.odd td.strong { color: #f87171; }
-
-.flag {
-  font-size: 9.5px;
-  padding: 0 5px;
-  border-radius: 3px;
-  border: 1px solid transparent;
-  line-height: 1.55;
-  display: inline-block;
-}
-.flag.ok { color: #4ade80; background: rgba(34, 197, 94, 0.1); border-color: rgba(34, 197, 94, 0.25); }
-.flag.grey { color: var(--text-faint); background: rgba(139, 152, 178, 0.08); border-color: var(--border); }
-.flag.red { color: #f87171; background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.28); }
-
-.pm-fine {
-  font-size: 10.5px;
-  color: #4a5670;
-  line-height: 1.7;
-  margin-top: 7px;
-}
-
-.pm-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 18px;
-  border-top: 1px solid var(--border-soft);
-  background: var(--panel-2);
-  flex-wrap: wrap;
-}
-.pm-src { font-size: 10.5px; color: #4a5670; }
-.pm-noid { font-size: 10.5px; color: var(--text-faint); }
-.pm-acts { display: flex; align-items: center; gap: 8px; }
-.pm-btn {
-  font-size: 11.5px;
-  font-family: inherit;
-  padding: 6px 13px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
   background: var(--panel);
   color: var(--text-dim);
   cursor: pointer;
-  transition: all 0.14s;
+  font: inherit;
+  font-size: 13px;
+}
+.pm-x { width: 36px; flex-shrink: 0; }
+.pm-btn { padding-inline: 13px; }
+.pm-x:hover, .pm-btn:hover { background: var(--panel-3); border-color: var(--accent); color: var(--accent); }
+
+.pm-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 22px 20px;
+}
+.pm-sec + .pm-sec { margin-top: 18px; }
+.pm-sec-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 9px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+}
+.pm-sec-sub { font-size: 12px; font-weight: 400; color: var(--text-faint); }
+
+.pm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-soft);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.kv {
+  display: grid;
+  grid-template-columns: minmax(88px, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px 10px;
+  padding: 9px 12px;
+  background: var(--panel-2);
+}
+.kv.wide { grid-column: 1 / -1; }
+.kv dt { font-size: 12px; color: var(--text-dim); }
+.kv dd { color: var(--text); font-size: 13px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+.scope-tag, .src-tag, .regime-tag, .flag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--panel-3);
+  color: var(--text-dim);
+  font-size: 11px;
   line-height: 1.5;
 }
-.pm-btn.ghost:hover { color: var(--text); border-color: #3a4a6b; }
-/* 主按钮是子组件 GovLink，用 :deep 穿透它的 scoped 样式 */
-.pm-acts :deep(.gov-link) {
-  font-size: 11.5px;
-  padding: 6px 13px;
+.scope-tag, .src-tag { margin-left: 4px; cursor: help; }
+.src-tag { color: var(--cyan); }
+.scope-tag, .src-tag[title*='互联网'] { color: var(--orange); background: #fff1e5; }
+.regime-tag.green, .flag.ok { color: var(--green); }
+.regime-tag.orange { color: var(--orange); background: #fff1e5; }
+.regime-tag.red, .flag.red { color: var(--red); background: #fbece8; }
+.flag.grey { background: var(--panel-2); }
+
+.pm-note {
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-soft);
+  border-left: 2px solid var(--accent);
   border-radius: 7px;
-  border-color: rgba(76, 154, 255, 0.5);
-  background: rgba(76, 154, 255, 0.12);
-  color: #9cc6ff;
-  gap: 5px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.65;
 }
-.pm-acts :deep(.gov-link:hover) { background: rgba(76, 154, 255, 0.22); color: #cfe3ff; }
-.pm-acts :deep(.gl-text) { font-size: 11.5px; }
+.pm-note b { color: var(--text); }
+.pm-note .warn { color: var(--orange); }
+.pm-note.dim { border-left-color: var(--border); }
+.pm-tbl-wrap {
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  overflow: auto;
+  max-height: 290px;
+}
+.pm-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pm-tbl thead th {
+  position: sticky;
+  top: 0;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-3);
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  white-space: nowrap;
+}
+.pm-tbl th.r, .pm-tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+.pm-tbl td { padding: 7px 10px; border-bottom: 1px solid var(--border-soft); color: var(--text-dim); white-space: nowrap; }
+.pm-tbl tbody tr:last-child td { border-bottom: 0; }
+.pm-tbl .prop, .pm-tbl .strong { color: var(--text); }
+.pm-tbl .strong { font-weight: 650; }
+.pm-tbl tr.ghost td { background: var(--panel-2); color: var(--text-faint); }
+.pm-tbl tr.odd td.strong { color: var(--red); }
+.pm-fine { margin-top: 8px; color: var(--text-faint); font-size: 12px; line-height: 1.65; }
+
+.pm-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 22px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--panel-2);
+}
+.pm-src, .pm-noid { color: var(--text-dim); font-size: 12px; }
+.pm-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pm-acts :deep(.gov-link) {
+  min-height: 36px;
+  padding: 5px 12px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.pm-acts :deep(.gov-link:hover) { border-color: var(--text); background: var(--text); color: #fff; }
+.pm-acts :deep(.gl-text) { font-size: 13px; }
+.pm-x:focus-visible, .pm-btn:focus-visible, .pm-tbl-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 .pm-enter-active, .pm-leave-active { transition: opacity 0.16s ease; }
 .pm-enter-from, .pm-leave-to { opacity: 0; }
-.pm-enter-active .pm-card, .pm-leave-active .pm-card { transition: transform 0.18s ease; }
-.pm-enter-from .pm-card, .pm-leave-to .pm-card { transform: translateY(8px) scale(0.99); }
 
 @media (max-width: 640px) {
-  .pm-mask { padding: 12px; }
+  .pm-mask[open] { padding: 10px; }
+  .pm-card { max-height: 92dvh; }
+  .pm-head, .pm-body, .pm-foot { padding-inline: 14px; }
   .pm-grid { grid-template-columns: 1fr; }
-  .pm-card { max-height: 90vh; }
+  .pm-tbl-wrap { max-height: none; }
+  .pm-x { width: 44px; }
+  .pm-x, .pm-btn, .pm-acts :deep(.gov-link) { min-height: 44px; }
+  .pm-acts { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-enter-active, .pm-leave-active { transition: none; }
 }
 </style>
