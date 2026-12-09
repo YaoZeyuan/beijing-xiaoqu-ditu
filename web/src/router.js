@@ -21,7 +21,7 @@ export const router = createRouter({
     { path: '/', name: 'map', component: MainSite },
     { path: '/list', name: 'list', component: MainSite },
     { path: '/data', name: 'data', component: MainSite },
-    // 任务1「北京折叠」的验证页：只做三维展示，不进主导航
+    // 作业 1 共用主站导航，作业 2 使用独立的全屏页面。
     { path: '/fold', name: 'fold', component: MainSite },
     { path: '/one-price', name: 'one-price', component: () => import('./components/OnePriceView.vue') },
     // 其余路径一律回首页，避免直接访问 /xxx 白屏

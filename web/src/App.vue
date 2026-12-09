@@ -55,11 +55,20 @@
           <button
             v-for="v in VIEWS"
             :key="v.key"
+            :title="v.title"
             :class="{ active: view === v.key }"
             @click="setView(v.key)"
           >
             <span class="vt-icon" v-html="v.icon"></span>{{ v.label }}
           </button>
+          <RouterLink class="view-link" :to="{ name: 'one-price' }" title="同价之城">
+            <span class="vt-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                <path d="M2 19l6-9 4 6 5-11 5 14z" />
+                <circle cx="6" cy="5" r="2" />
+              </svg>
+            </span>ict作业-2
+          </RouterLink>
         </div>
         <span class="view-hint">
           <template v-if="view === 'map'">按城区下钻到街道，点击街道查看该街道小区</template>
@@ -406,7 +415,8 @@ const VIEWS = [
   },
   {
     key: 'fold',
-    label: 'ICT作业-北京折叠',
+    label: 'ict作业-1',
+    title: '北京折叠',
     icon: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l9 5-9 5-9-5 9-5z" stroke-linejoin="round"/><path d="M3 13l9 5 9-5" stroke-linejoin="round"/></svg>',
   },
 ]
@@ -893,6 +903,8 @@ function applyUrlState(dict, search, viewOverride) {
 const urlDict = ref({ districts: [], streets: [] })
 
 watch(() => route.fullPath, () => {
+  // 独立作品不使用主站视图和筛选状态。
+  if (route.name === 'one-price') return
   // 和当前状态算出来的地址一致，说明是上面 watch 自己写进去的，不用回灌
   if (route.fullPath === urlTarget.value) return
   applyUrlState(urlDict.value, queryOf(route), viewOfPath(route.path))
@@ -1095,11 +1107,14 @@ onMounted(async () => {
   padding: 3px;
   flex: 0 0 auto;
 }
-.view-tabs button {
+.view-tabs button, .view-tabs .view-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 6px 15px;
+  line-height: 1.5;
+  text-decoration: none;
 }
 .vt-icon { display: inline-flex; }
 .vt-icon :deep(svg) { display: block; }
@@ -1376,7 +1391,13 @@ onMounted(async () => {
 @media (max-width: 900px) {
   .main { grid-template-columns: 1fr; }
   .kpi-row { grid-template-columns: repeat(2, 1fr); }
-  /* 三个视图按钮加上右侧操作在窄屏放不下，操作区独占一行，避免 GitHub 胶囊被裁 */
+  /* 操作区独占一行，避免 GitHub 胶囊被裁 */
   .view-actions { margin-left: 0; width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 620px) {
+  .view-tabs { display: grid; width: 100%; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .view-tabs > * { grid-column: span 2; }
+  .view-tabs > :nth-last-child(-n + 2) { grid-column: span 3; }
+  .view-tabs button, .view-tabs .view-link { min-height: 38px; padding-inline: 2px; gap: 4px; }
 }
 </style>

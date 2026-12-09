@@ -89,7 +89,7 @@ body {
   padding: 3px;
 }
 
-.tabs button {
+.tabs button, .tabs .view-link {
   flex: 1;
   border: 0;
   background: transparent;
@@ -103,7 +103,7 @@ body {
   white-space: nowrap;
 }
 
-.tabs button:hover {
+.tabs button:hover, .tabs .view-link:hover {
   color: var(--text);
 }
 
