@@ -1,11 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 /**
- * 路由只负责 URL，不负责渲染。
- *
- * 页面上没有 <RouterView>：地图和列表共用同一个 App（数据、筛选、弹窗都在里面），
- * 拆成两个路由组件会各加载一次 3MB 数据、互相看不见对方的选中状态。
- * 所以这里把路由当成「URL 的唯一出口」：
+ * 主站路由共用同一个 App 组件，切换时复用数据、筛选和弹窗。
+ * 《同价之城》使用独立的路由组件，只在访问作品时加载。
  *
  *   /       地图视图
  *   /list   街道列表 / 小区明细
@@ -16,19 +13,19 @@ import { createRouter, createWebHistory } from 'vue-router'
  * 分开统计访问量——只靠 query 的话所有访问都会算在同一个页面上。
  */
 
-// 路由表必须能匹配，但不渲染任何东西
-const Blank = { name: 'Blank', render: () => null }
+const MainSite = () => import('./App.vue')
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'map', component: Blank },
-    { path: '/list', name: 'list', component: Blank },
-    { path: '/data', name: 'data', component: Blank },
+    { path: '/', name: 'map', component: MainSite },
+    { path: '/list', name: 'list', component: MainSite },
+    { path: '/data', name: 'data', component: MainSite },
     // 任务1「北京折叠」的验证页：只做三维展示，不进主导航
-    { path: '/fold', name: 'fold', component: Blank },
+    { path: '/fold', name: 'fold', component: MainSite },
+    { path: '/one-price', name: 'one-price', component: () => import('./components/OnePriceView.vue') },
     // 其余路径一律回首页，避免直接访问 /xxx 白屏
-    { path: '/:pathMatch(.*)*', name: 'fallback', component: Blank },
+    { path: '/:pathMatch(.*)*', name: 'fallback', component: MainSite },
   ],
 })
 
@@ -37,6 +34,8 @@ router.beforeEach((to) => {
   if (to.path.length > 1 && to.path.endsWith('/')) {
     return { path: to.path.replace(/\/+$/, ''), query: to.query, hash: to.hash, replace: true }
   }
+
+  if (to.name === 'one-price') return true
 
   const { view, ...rest } = to.query
 

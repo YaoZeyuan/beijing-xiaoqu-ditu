@@ -1,9 +1,9 @@
 import { createApp } from 'vue'
-import App from './App.vue'
+import { RouterView } from 'vue-router'
 import { router } from './router'
 import './style.css'
 
-const app = createApp(App)
+const app = createApp(RouterView)
 app.use(router)
 
 // 等首屏路由解析完再挂载：App 的初始筛选状态直接从 route 读，
