@@ -120,7 +120,7 @@ function drawRidge(ctx, width, height, ridge, small) {
 
 function pin(ctx, ridge, peak, width, height, small) {
   const low = ridge.side === 'low'
-  const length = small ? 26 : Math.min(48, height * .055)
+  const length = Math.min(small ? 26 : 48, height * .055)
   const below = low && !small && peak.y - length < height * .45 + 68
   const top = below ? peak.y + 21 : peak.y - length
   const rightLimit = small ? .56 : .655

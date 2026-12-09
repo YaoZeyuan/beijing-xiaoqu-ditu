@@ -306,6 +306,9 @@ h2 { margin: 17px 0 28px; font-size: clamp(38px, 4.15vw, 68px); letter-spacing: 
   .page-controls button { width: 22px; }
   .record { padding-inline: 9px; }
 }
+@media (max-width: 344px) {
+  .page-controls span { display: none; }
+}
 @media (max-height: 700px) {
   .comparison { padding-block: 7px; }
   .band { margin-top: .7dvh; padding-block: 1.3dvh; gap: 1dvh; }
@@ -398,6 +401,12 @@ h2 { margin: 17px 0 28px; font-size: clamp(38px, 4.15vw, 68px); letter-spacing: 
   .pair-switch { gap: 6px; font-size: 11px; }
   .pair-switch button { width: 29px; height: 29px; font-size: 17px; }
   .comparison .method-link { grid-area: method; justify-self: start; margin: 0; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 680px) {
+  .introduction { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 6px; }
+  .introduction h1 { margin: 0; font-size: min(7.5vw, 12dvh); white-space: nowrap; }
+  .lead { font-size: 13px; max-width: 40vw; }
+  .enter { flex: none; margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .artwork * { transition: none; }

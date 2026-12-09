@@ -103,11 +103,9 @@ export function useOnePricePages() {
       glide(nearEdge ? nearest : next)
       return
     }
-    if (!reducedMotion.matches) {
-      const response = 1 - Math.exp(-Math.max(0, now - previous) / 85)
-      const top = pages.value.scrollTop + (target - pages.value.scrollTop) * response
-      pages.value.scrollTo({ top, behavior: 'instant' })
-    }
+    const response = reducedMotion.matches ? 1 : 1 - Math.exp(-Math.max(0, now - previous) / 85)
+    const top = pages.value.scrollTop + (target - pages.value.scrollTop) * response
+    pages.value.scrollTo({ top, behavior: 'instant' })
     gesture.previous = now
     frame = requestAnimationFrame(followWheel)
   }

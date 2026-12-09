@@ -101,4 +101,7 @@ onBeforeUnmount(() => {
   .site-label { max-width: 39vw; font-size: 10px; }
   .site-label strong { font-size: 21px; }
 }
+@media (orientation: landscape) and (max-width: 680px) and (max-height: 500px) {
+  .site-label strong { font-size: 17px; line-height: 1; }
+}
 </style>
